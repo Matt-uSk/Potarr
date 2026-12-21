@@ -425,11 +425,13 @@ views.settings = async () => {
     <section class="card"><h2>${t("Ajouts depuis le catalogue")}</h2>
       <p class="small muted">${t("Le bouton « Ajouter à Radarr / Sonarr » d'une fiche du serveur passe par cet agent. Choisis où vont les ajouts.")}</p>
       <div id="arr-opts" class="small muted">${t("Chargement des profils…")}</div>
-      <label class="check" style="margin-top:.75rem"><input type="checkbox" id="via" ${s.adding.via_seerr ? "checked" : ""}> ${t("Passer plutôt par Seerr (Overseerr / Jellyseerr)")}</label>
-      <div id="seerr" ${s.adding.via_seerr ? "" : "hidden"}>
+      <h2 style="margin-top:1rem">${t("Seerr (facultatif)")}</h2>
+      <p class="small muted">${t("L'adresse seule suffit pour avoir un lien « Seerr » sur chaque fiche du serveur.")}</p>
+      <div id="seerr">
         <div class="grid2"><label>${t("Adresse de Seerr")}<input id="surl" placeholder="http://192.168.1.10:5055" value="${esc(s.seerr.url)}"></label>
         <label>${t("Clé API (Seerr → Réglages → Général)")}<input id="skey" type="password" value="${esc(s.seerr.api_key)}"></label></div>
         <div class="row tight"><button class="sm" id="stest">${t("Tester")}</button><span id="sres" class="small"></span></div>
+        <label class="check"><input type="checkbox" id="via" ${s.adding.via_seerr ? "checked" : ""}> ${t("Faire passer les ajouts par Seerr (Overseerr / Jellyseerr)")}</label>
         <p class="small muted">${t("Seerr applique alors ses propres règles (approbation, serveur, profil).")}</p>
       </div></section>
     <section class="card"><h2>${t("Adresse de cet agent")}</h2>
@@ -441,7 +443,6 @@ views.settings = async () => {
     <p class="err" id="e"></p><div class="row"><button class="primary" id="save">${t("Enregistrer")}</button><span id="ok" class="small ok"></span></div>`;
   $("#lang").onchange = async (e) => { await setLang(e.target.value); show("settings"); };
   bindConnections(status);
-  $("#via").onchange = () => { $("#seerr").hidden = !$("#via").checked; };
   $("#stest").onclick = async () => {
     $("#sres").className = "small muted"; $("#sres").textContent = t("Test…");
     const r = await api("/api/seerr/test", { method: "POST", body: { url: $("#surl").value.trim(), api_key: $("#skey").value } });

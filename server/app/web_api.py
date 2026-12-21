@@ -252,9 +252,35 @@ def title():
         kind=kind, tmdb_id=tmdb_id or m.get("tmdb_id"), tvdb_id=tvdb_id or (first["tvdb_id"] if rows else None),
         releases=list(releases.values()),
         can_request=bool(request.user["agent_token_hash"]),
+        seerr_url=request.user["seerr_url"] or None,
         requests=[{"id": r["id"], "seasons": json.loads(r["seasons"]) if r["seasons"] else None,
                    "state": r["state"], "detail": r["detail"], "at": r["updated_at"]} for r in mine_req],
     )
+
+
+@bp.get("/api/trailer")
+@security.login_required
+def trailer():
+    """Looked up the first time someone opens the page, then kept with the title's details."""
+    args = _title_args()
+    if not args:
+        return jsonify(error="titre invalide"), 400
+    conn = db.get()
+    key = tmdb.meta_key(*args)
+    row = conn.execute("SELECT tmdb_id, trailer FROM meta WHERE kind=? AND ext_id=?", key).fetchone() if key else None
+    if not row or not row["tmdb_id"]:
+        return jsonify(youtube=None)
+    yt = row["trailer"]
+    if yt is None:
+        api_key = security.decrypt(db.setting(conn, "tmdb_key", ""))
+        if not api_key:
+            return jsonify(youtube=None)
+        try:
+            yt = tmdb.trailer(api_key, args[0], row["tmdb_id"], db.setting(conn, "tmdb_language", "fr-FR"))
+        except tmdb.TmdbError:
+            return jsonify(youtube=None)  # pas mémorisé : nouvel essai à la prochaine ouverture
+        conn.execute("UPDATE meta SET trailer=? WHERE kind=? AND ext_id=?", (yt, *key))
+    return jsonify(youtube=yt or None)
 
 
 @bp.post("/api/requests")

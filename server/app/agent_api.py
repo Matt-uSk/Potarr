@@ -150,6 +150,11 @@ def heartbeat():
     url = str(data.get("agent_url") or "").strip().rstrip("/")[:200]
     if not re.match(r"^https?://[^\s/]+(/[^\s]*)?$", url):
         url = None
+    if "seerr_url" in data:  # vide = Seerr retiré des réglages de l'agent
+        seerr = str(data.get("seerr_url") or "").strip().rstrip("/")[:200]
+        if not re.match(r"^https?://[^\s/]+(/[^\s]*)?$", seerr):
+            seerr = None
+        db.get().execute("UPDATE users SET seerr_url=? WHERE id=?", (seerr, request.user["id"]))
     db.get().execute(
         "UPDATE users SET agent_seen_at=?, agent_status=?, agent_version=?, agent_url=COALESCE(?, agent_url) WHERE id=?",
         (int(time.time()), json.dumps(status), (data.get("version") or "")[:20], url, request.user["id"]),

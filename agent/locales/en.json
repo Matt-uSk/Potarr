@@ -72,7 +72,6 @@
   "Obligatoire : c'est lui qui seede quand un pote demande un de tes fichiers, et qui télécharge ce que tu prends chez eux.": "Required: it seeds when a friend asks for one of your files, and downloads what you take from them.",
   "Ouvrir le serveur potarr ↗": "Open the potarr server ↗",
   "o|Ko|Mo|Go|To": "B|KB|MB|GB|TB",
-  "Passer plutôt par Seerr (Overseerr / Jellyseerr)": "Go through Seerr instead (Overseerr / Jellyseerr)",
   "Pourquoi certains fichiers doivent être hachés": "Why some files need hashing",
   "Profil {app}": "{app} profile",
   "Préparation": "Preparation",
@@ -262,5 +261,8 @@
   "En pause : qBittorrent ne répond pas. La préparation reprendra toute seule.": "Paused: qBittorrent isn't answering. Preparation will resume by itself.",
   "Rien n'est enregistré si le test échoue : ta configuration actuelle reste en place.": "Nothing is saved if the test fails: your current configuration stays in place.",
   "joignable": "reachable",
-  "injoignable": "unreachable"
+  "injoignable": "unreachable",
+  "Seerr (facultatif)": "Seerr (optional)",
+  "L'adresse seule suffit pour avoir un lien « Seerr » sur chaque fiche du serveur.": "The address alone is enough to get a “Seerr” link on every details page of the server.",
+  "Faire passer les ajouts par Seerr (Overseerr / Jellyseerr)": "Send additions through Seerr (Overseerr / Jellyseerr)"
 }

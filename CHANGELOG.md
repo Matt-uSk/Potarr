@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.3.5
+- Fiches : liens vers la bande-annonce (YouTube, dans la langue des fiches, sinon en anglais), vers TMDB et vers le Seerr du membre
+- Agent : l'adresse de Seerr peut être renseignée seule, pour le lien, sans faire passer les ajouts par lui
+
 ## v0.3.4
 - Serveur : le catalogue utilise toute la largeur de la fenêtre, avec autant d'affiches par ligne que possible
 - Serveur : curseur « Taille des affiches », mémorisé sur chaque appareil

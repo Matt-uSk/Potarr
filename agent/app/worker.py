@@ -543,7 +543,8 @@ class Agent:
                 self.status["seeding"] = seeding
                 p = self.status["prepare"]
                 self.server().heartbeat({
-                    "version": self.version, "agent_url": self.cfg().get("agent_url") or None, "services": self.status["services"], "seeding": seeding,
+                    "version": self.version, "agent_url": self.cfg().get("agent_url") or None,
+                    "seerr_url": self.cfg()["seerr"]["url"] or "", "services": self.status["services"], "seeding": seeding,
                     "hashing": {"pending": p["queue"] + (1 if p["current"] else 0), "current": p["current"]},
                     "errors": [e["msg"] for e in list(self.status["errors"])[:5]],
                 })
@@ -556,7 +557,7 @@ class Agent:
                 self.error(f"heartbeat : {exc}")
             time.sleep(60)
 
-    version = "0.3.4"
+    version = "0.3.5"
 
 
 def _complete(t):

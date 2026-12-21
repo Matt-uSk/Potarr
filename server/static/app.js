@@ -422,6 +422,13 @@ async function detail(it) {
     body = `<ul class="list">${d.releases.map((r) => relRow(r, "movie")).join("")}</ul>`;
   }
   const allMine = d.releases.length && d.releases.some((r) => r.mine) && !series;
+  const ext = (url, label, id = "") => `<a class="linkbtn" ${id} href="${esc(url)}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`;
+  const path = `${series ? "tv" : "movie"}/${d.tmdb_id}`;
+  const links = [
+    d.tmdb_id ? ext("#", `▶ ${t("Bande-annonce")}`, 'id="trailer" hidden') : "",
+    d.tmdb_id ? ext(`https://www.themoviedb.org/${path}`, "TMDB") : d.tvdb_id ? ext(`https://thetvdb.com/dereferrer/series/${d.tvdb_id}`, "TVDB") : "",
+    d.tmdb_id && d.seerr_url ? ext(`${d.seerr_url}/${path}`, "Seerr") : "",
+  ].join("");
   app.innerHTML = `
     <button class="ghost sm" id="back">← ${t("Catalogue")}</button>
     <section class="detail" style="margin-top:1rem">
@@ -434,14 +441,17 @@ async function detail(it) {
             : `<span class="small muted">${t("Installe l'agent pour ajouter directement à {app}.", { app: target })}</span>`}
           <span class="small" id="req-msg">${d.requests.length ? reqState(d.requests[0]) : ""}</span>
         </div>
+        <div class="row tight links" style="margin-bottom:1rem">${links}</div>
         <section class="card">
           <h2>${series ? t("Saisons disponibles") : t("Releases disponibles")}</h2>
           ${body}
-          <p class="small muted" style="margin-top:.75rem">${t("« Ajouter à {app} » passe par ton agent : il ajoute le titre à ton {app} (ou à Seerr si tu l'as choisi dans l'agent) et lance la recherche, qui trouvera les releases de tes potes via potarr.", { app: target })}</p>
+          ${d.can_request && !allMine ? `<p class="small muted" style="margin-top:.75rem">${t("« Ajouter à {app} » passe par ton agent : il ajoute le titre à ton {app} (ou à Seerr si tu l'as choisi dans l'agent) et lance la recherche, qui trouvera les releases de tes potes via potarr.", { app: target })}</p>` : ""}
         </section>
       </div>
     </section>`;
   $("#back").onclick = () => show("catalog");
+  const tr = $("#trailer");
+  if (tr) api(`/api/trailer?${p}`).then((r) => { if (r.youtube) { tr.href = `https://www.youtube.com/watch?v=${encodeURIComponent(r.youtube)}`; tr.hidden = false; } }).catch(() => {});
   let poll;
   const watch = (tries = 0) => {
     clearTimeout(poll);

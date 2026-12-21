@@ -5,6 +5,7 @@ in the `meta` table and posters on disk, so TMDB is asked once per title.
 """
 import os
 import queue
+import re
 import threading
 import time
 
@@ -63,6 +64,19 @@ def _get(key, path, **params):
 def test_key(key: str) -> str:
     _get(key, "/configuration")
     return "ok"
+
+
+def trailer(key: str, kind: str, tmdb_id: int, lang: str) -> str:
+    """YouTube id of the best trailer: in the catalogue language, else in English."""
+    for code in dict.fromkeys((lang or "fr-FR", "en-US")):
+        data = _get(key, f"/{'movie' if kind == 'movie' else 'tv'}/{int(tmdb_id)}/videos", language=code) or {}
+        found = [v for v in data.get("results") or []
+                 if v.get("site") == "YouTube" and v.get("type") in ("Trailer", "Teaser")
+                 and re.fullmatch(r"[\w-]{6,20}", str(v.get("key") or ""))]
+        if found:
+            found.sort(key=lambda v: (v["type"] != "Trailer", not v.get("official")))
+            return found[0]["key"]
+    return ""
 
 
 def meta_key(kind: str, tmdb_id, tvdb_id):
@@ -170,7 +184,7 @@ class Enricher:
                 "INSERT INTO meta(kind, ext_id, tmdb_id, title, year, overview, poster, fetched_at) "
                 "VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(kind, ext_id) DO UPDATE SET "
                 "tmdb_id=excluded.tmdb_id, title=excluded.title, year=excluded.year, "
-                "overview=excluded.overview, poster=excluded.poster, fetched_at=excluded.fetched_at",
+                "overview=excluded.overview, poster=excluded.poster, trailer=NULL, fetched_at=excluded.fetched_at",
                 (kind, ext, tmdb_id, title, year, overview, poster, int(time.time())),
             )
         finally:
