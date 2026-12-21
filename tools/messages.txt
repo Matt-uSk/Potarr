@@ -115,3 +115,9 @@ le fichier a changé pendant le hachage
 Trop d'essais : réessaie dans {a} min
 Requête trop volumineuse
 téléchargement encore en cours chez ce membre
+qBittorrent est joignable mais ne répond pas à temps (trop occupé ?)
+qBittorrent injoignable : aucune réponse à cette adresse (pare-feu, IP ou port)
+qBittorrent injoignable : connexion refusée (éteint, ou mauvais port)
+certificat HTTPS de qBittorrent refusé
+service inconnu
+Jeton d'agent invalide

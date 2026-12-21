@@ -309,6 +309,7 @@ function show(name) {
 }
 nav.querySelectorAll("[data-view]").forEach((b) => (b.onclick = () => show(b.dataset.view)));
 
+const SERVICES = { radarr: "Radarr", sonarr: "Sonarr", qbittorrent: "qBittorrent" };
 views.home = async () => {
   const s = await api("/api/status");
   const svc = (k, label) => k in s.services ? `<span class="pill ${s.services[k] ? "on" : "off"}">${label}</span>` : "";
@@ -320,7 +321,8 @@ views.home = async () => {
       <div class="row between tight"><h1 style="margin:0">${esc(s.username)}</h1>
         <span class="pill ${s.server.ok ? "on" : s.server.ok === false ? "off" : ""}">${s.server.ok ? t("serveur joignable") : s.server.ok === false ? t("serveur injoignable") : t("connexion…")}</span></div>
       <p class="meta" style="margin-top:.4rem"><a href="${esc(s.server.url)}" target="_blank" rel="noopener">${t("Ouvrir le serveur potarr ↗")}</a> <span class="muted">${esc(s.server.url)}</span> ${s.server.error ? `· <span class="err">${esc(tm(s.server.error))}</span>` : ""}</p>
-      <div class="row tight">${svc("radarr", "Radarr")} ${svc("sonarr", "Sonarr")} ${svc("qbittorrent", "qBittorrent")}</div>
+      <div class="row tight">${svc("radarr", "Radarr")} ${svc("sonarr", "Sonarr")} ${svc("qbittorrent", "qBittorrent")}<button class="sm ghost" id="recheck">${t("Retester")}</button></div>
+      ${Object.entries(s.service_errors || {}).map(([k, m]) => `<p class="err" style="margin:.6rem 0 0">${esc(SERVICES[k])} : ${esc(tm(m))} · <a href="#settings" data-goto="settings">${t("Modifier la connexion")}</a></p>`).join("")}
     </section>
     <section class="card">
       <div class="row between tight"><h2 style="margin:0">${t("Ce que je partage")}</h2><button class="sm" id="sync">${t("Synchroniser maintenant")}</button></div>
@@ -334,6 +336,7 @@ views.home = async () => {
     </section>
     <section class="card">
       <h2>${t("Préparation")}</h2>
+      ${s.index.error ? `<p class="warn small">${t("En pause : qBittorrent ne répond pas. La préparation reprendra toute seule.")}</p>` : ""}
       ${p.current ? `<p class="small">${esc(p.current)}</p><div class="bar"><span style="width:${pct}%"></span></div>
         <p class="meta">${fmtSize(p.done)} / ${fmtSize(p.size)} · ${fmtSize(p.rate)}/s${s.hashing.max_mbps ? " · " + t("limité à {n} Mo/s (Réglages)", { n: s.hashing.max_mbps }) : ""}</p>` : ""}
       <p class="small muted">${p.queue ? tn(p.queue, "{n} fichier en attente", "{n} fichiers en attente") + (p.priority ? t(", dont {n} demandé(s) par des potes (traités en premier)", { n: p.priority }) : "") + ". " : s.counts.needed ? "" : t("Tout est prêt.") + " "}${t("Depuis le démarrage : {exported} repris de qBittorrent sans calcul", { exported: p.exported })}${p.packs ? " " + t("(dont {n} dans des packs de saison)", { n: p.packs }) : ""}, ${tn(p.hashed, "{n} haché", "{n} hachés")}.</p>
@@ -349,19 +352,68 @@ views.home = async () => {
     ${s.jobs.length ? `<section class="card"><h2>${t("Demandes récentes")}</h2><ul class="list">${s.jobs.map((j) => `<li><span class="rel">${esc(tm(j.name))}</span><span class="meta">${esc(tm(j.result))} · ${ago(j.at)}</span></li>`).join("")}</ul></section>` : ""}
     ${s.errors.length ? `<section class="card"><h2>${t("Derniers problèmes")}</h2><ul class="list">${s.errors.map((e) => `<li><span class="small err">${esc(tm(e.msg))}</span><span class="meta">${ago(e.at)}</span></li>`).join("")}</ul></section>` : ""}`;
   bindCopy();
+  app.querySelectorAll("[data-goto]").forEach((el) => (el.onclick = (e) => { e.preventDefault(); show(el.dataset.goto); }));
+  $("#recheck").onclick = async (e) => { clearTimeout(timer); e.target.disabled = true; e.target.textContent = t("Test…"); await api("/api/services/check", { method: "POST" }).catch(() => {}); if (location.hash === "#home") views.home(); };
   // Agents installés avant que cette adresse existe : on la renseigne depuis le navigateur.
   if (!s.agent_url) api("/api/settings", { method: "POST", body: { agent_url: location.origin } }).catch(() => {});
   $("#sync").onclick = async () => { await api("/api/sync", { method: "POST" }); $("#sync").textContent = t("Lancée"); };
   timer = setTimeout(() => { if (location.hash === "#home" || !location.hash) views.home().catch(() => {}); }, 5000);
 };
 
+/* Connexions : chaque service se teste et s'enregistre séparément, après un test réussi. */
+function connections(s) {
+  const field = (n, k, label, val, type = "text") => `<label>${label}<input data-f="${k}" id="c-${n}-${k}" type="${type}" value="${esc(val || "")}" autocomplete="off"></label>`;
+  const card = (n, label, on, inner) => `<details class="conn" data-conn="${n}"><summary><b>${label}</b> <span class="pill" data-pill></span></summary>
+      ${inner}<div class="roots"></div><p class="small warn" data-warn></p>
+      <div class="row tight"><button class="sm" data-act="test">${t("Tester")}</button><button class="sm primary" data-act="save">${t("Tester et enregistrer")}</button><span class="small" data-res></span></div></details>`;
+  const arrCard = (n, label) => card(n, label, s[n].enabled, `<label class="check"><input type="checkbox" data-f="enabled" ${s[n].enabled ? "checked" : ""}> ${t("J'utilise {app}", { app: label })}</label>
+      <div class="grid2">${field(n, "url", "URL", s[n].url)}${field(n, "api_key", t("Clé API"), s[n].api_key, "password")}</div>`);
+  const useKey = !!s.qbit.api_key;
+  return `<section class="card" id="conns"><h2>${t("Connexions")}</h2>
+    <p class="small muted">${t("Rien n'est enregistré si le test échoue : ta configuration actuelle reste en place.")}</p>
+    ${arrCard("radarr", "Radarr")}${arrCard("sonarr", "Sonarr")}
+    ${card("qbittorrent", "qBittorrent", true, `${field("qbittorrent", "url", t("URL de l'interface web"), s.qbit.url)}
+      <label class="check"><input type="checkbox" data-f="use_key" ${useKey ? "checked" : ""}> ${t("Utiliser une clé API (qBittorrent 5.2 et plus)")}</label>
+      <div class="grid2" data-mode="pwd" ${useKey ? "hidden" : ""}>${field("qbittorrent", "username", t("Utilisateur"), s.qbit.username)}${field("qbittorrent", "password", t("Mot de passe"), s.qbit.password, "password")}</div>
+      <div data-mode="key" ${useKey ? "" : "hidden"}>${field("qbittorrent", "api_key", t("Clé API"), s.qbit.api_key, "password")}</div>`)}
+    ${card("server", t("Serveur potarr"), true, field("server", "url", t("Adresse du serveur"), s.server.url))}</section>`;
+}
+function bindConnections(status) {
+  const pill = (el, on, text) => { const p = el.querySelector("[data-pill]"); p.className = `pill ${on === true ? "on" : on === false ? "off" : ""}`; p.textContent = text; };
+  app.querySelectorAll("[data-conn]").forEach((el) => {
+    const n = el.dataset.conn, q = (x) => el.querySelector(x), res = q("[data-res]");
+    const state = n === "server" ? status.server.ok : status.services[n];
+    pill(el, state ?? undefined, state === true ? t("joignable") : state === false ? t("injoignable") : t("non utilisé"));
+    const why = n === "server" ? status.server.error : (status.service_errors || {})[n];
+    if (why) { el.open = true; res.className = "small err"; res.textContent = tm(why); }
+    const mode = q('[data-f="use_key"]');
+    if (mode) mode.onchange = () => { q('[data-mode="pwd"]').hidden = mode.checked; q('[data-mode="key"]').hidden = !mode.checked; };
+    el.querySelectorAll("[data-act]").forEach((b) => (b.onclick = async () => {
+      const body = { save: b.dataset.act === "save" };
+      el.querySelectorAll("[data-f]").forEach((i) => { body[i.dataset.f] = i.type === "checkbox" ? i.checked : i.value; });
+      const boxes = [...el.querySelectorAll("[data-root]")];
+      if (boxes.length) body.root_folders = boxes.filter((x) => x.checked).map((x) => x.dataset.root);
+      const btns = el.querySelectorAll("[data-act]"); btns.forEach((x) => (x.disabled = true));
+      res.className = "small muted"; res.textContent = t("Test…");
+      const r = await api(`/api/services/${n}`, { method: "POST", body }).catch((e) => ({ ok: false, error: e.message }));
+      btns.forEach((x) => (x.disabled = false));
+      res.className = r.ok ? "small ok" : "small err";
+      res.textContent = !r.ok ? tm(r.error) : r.disabled ? t("Désactivé") : r.saved ? `${r.version} · ${t("Enregistré")}` : r.version;
+      q("[data-warn]").textContent = tm(r.warning || "");
+      if (r.root_folders) q(".roots").innerHTML = `<p class="small muted" style="margin-bottom:.4rem">${t("Dossiers à partager")}</p>` + r.root_folders.map((p) => `<label class="check"><input type="checkbox" data-root="${esc(p)}" ${r.chosen.includes(p) ? "checked" : ""}> <span class="mono">${esc(p)}</span></label>`).join("");
+      if (r.saved) pill(el, true, t("joignable")); else if (r.disabled) pill(el, undefined, t("non utilisé"));
+    }));
+  });
+}
+
 views.settings = async () => {
-  const { settings: s } = await api("/api/settings");
+  const [{ settings: s }, status] = await Promise.all([api("/api/settings"), api("/api/status")]);
   const m = (s.paths.mappings || [])[0] || {};
   app.innerHTML = `<h1>${t("Réglages")} <span class="ver">v${esc($("#ver").textContent.slice(1) || "?")}</span></h1>
     <section class="card"><h2>${t("Interface")}</h2>
       <label>${t("Langue")}<select id="lang">${langOptions()}</select></label>
       <p class="small muted">${t("Une langue manque ? Les traductions sont de simples fichiers, voir le dépôt GitHub.")}</p></section>
+    ${connections(s)}
     <section class="card"><h2>${t("Seed pour les potes")}</h2>
       <label>${t("Retirer un torrent de qBittorrent après (jours sans activité)")}<input id="idle" type="number" min="1" max="90" value="${s.seeding.idle_days}"></label>
       <p class="small muted">${t("Seuls les torrents ajoutés par potarr sont retirés, et jamais leurs fichiers.")}</p></section>
@@ -388,6 +440,7 @@ views.settings = async () => {
       <div class="grid2"><label>${t("Chemin côté agent")}<input id="mf" value="${esc(m.from || "")}"></label><label>${t("Chemin côté qBittorrent")}<input id="mt" value="${esc(m.to || "")}"></label></div></section>
     <p class="err" id="e"></p><div class="row"><button class="primary" id="save">${t("Enregistrer")}</button><span id="ok" class="small ok"></span></div>`;
   $("#lang").onchange = async (e) => { await setLang(e.target.value); show("settings"); };
+  bindConnections(status);
   $("#via").onchange = () => { $("#seerr").hidden = !$("#via").checked; };
   $("#stest").onclick = async () => {
     $("#sres").className = "small muted"; $("#sres").textContent = t("Test…");

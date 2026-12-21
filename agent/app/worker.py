@@ -15,7 +15,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from . import arr, seerr, torrents
-from .config import PENDING_DIR
+from .config import PENDING_DIR, QINDEX
 from .qindex import QbitIndex
 from .qbit import Qbit, QbitError
 from .server import Server, ServerError
@@ -23,6 +23,7 @@ from .server import Server, ServerError
 CHECKING = {"checkingUP", "checkingDL", "checkingResumeData", "queuedForChecking", "moving", "metaDL",
             "allocating"}
 SIZE_SLACK = 200 * 1024 * 1024
+SERVICE_NAMES = {"radarr": "Radarr", "sonarr": "Sonarr", "qbittorrent": "qBittorrent"}
 
 
 def strip_private(item):
@@ -41,10 +42,10 @@ class Agent:
         self.jobs_running = set()
         self.pool = ThreadPoolExecutor(max_workers=3)
         self.started = False
-        self.qindex = QbitIndex()
+        self.qindex = QbitIndex(QINDEX)
         self.priority = set()
         self.status = {
-            "services": {}, "services_at": 0, "server": None, "server_error": None,
+            "services": {}, "service_errors": {}, "services_at": 0, "server": None, "server_error": None,
             "last_sync": None, "sync_error": None, "counts": {"movies": 0, "episodes": 0, "total": 0, "needed": 0},
             "prepare": {"queue": 0, "current": None, "done": 0, "size": 0, "rate": 0, "exported": 0, "hashed": 0,
                         "packs": 0, "reasons": {}, "priority": 0},
@@ -89,6 +90,8 @@ class Agent:
             self.status["index"].update(torrents=self.qindex.torrents, built_at=self.qindex.built_at,
                                         files=len(self.qindex.by_inode), error=None)
         except Exception as exc:  # noqa: BLE001
+            if self.status["index"]["error"] == str(exc):
+                return
             self.status["index"]["error"] = str(exc)
             self.error(f"lecture des torrents de qBittorrent : {exc}")
 
@@ -169,6 +172,12 @@ class Agent:
 
     def _prepare_loop(self):
         while True:
+            if self.status["index"]["error"]:
+                # Sans qBittorrent, on hacherait pour rien des fichiers qu'il permet de reprendre.
+                self.prepare_wake.wait(60)
+                self.prepare_wake.clear()
+                self.refresh_index()
+                continue
             item = self._next()
             if not item:
                 self.prepare_wake.wait(60)
@@ -293,7 +302,12 @@ class Agent:
                 return True
             self._why(why or "absent de qBittorrent")
         except QbitError as exc:
+            self.status["index"]["error"] = str(exc)  # met la préparation en pause
+            with self.qlock:
+                self.queue.insert(0, item["id"])
+                self.status["prepare"]["queue"] = len(self.queue)
             self.error(f"export depuis qBittorrent : {exc}")
+            return True
         return False
 
     # --------------------------------------------------------------- jobs
@@ -493,27 +507,34 @@ class Agent:
     # ---------------------------------------------------------- heartbeat
     def check_services(self):
         c = self.cfg()
-        res = {}
+        res, errors = {}, {}
         for name in ("radarr", "sonarr"):
             if c[name]["enabled"]:
                 try:
                     arr.ArrClient(c[name]["url"], c[name]["api_key"], timeout=10).status()
                     res[name] = True
-                except arr.ArrError:
+                except arr.ArrError as exc:
                     res[name] = False
+                    errors[name] = str(exc)
         try:
             self.qbit(c).version()
             res["qbittorrent"] = True
-        except QbitError:
+        except QbitError as exc:
             res["qbittorrent"] = False
+            errors["qbittorrent"] = str(exc)
+        for name, msg in errors.items():
+            if self.status["service_errors"].get(name) != msg:  # une fois par panne, pas à chaque contrôle
+                self.error(f"{SERVICE_NAMES[name]} : {msg}")
         self.status["services"] = res
+        self.status["service_errors"] = errors
         self.status["services_at"] = int(time.time())
         return res
 
     def _heartbeat_loop(self):
         while True:
             try:
-                if time.time() - self.status["services_at"] > 300:
+                every = 55 if self.status["service_errors"] else 300  # en panne : on revérifie chaque minute
+                if time.time() - self.status["services_at"] > every:
                     self.check_services()
                 try:
                     seeding = len(self.qbit().info(tag=self.cfg()["seeding"]["tag"]))
@@ -535,7 +556,7 @@ class Agent:
                 self.error(f"heartbeat : {exc}")
             time.sleep(60)
 
-    version = "0.3.1"
+    version = "0.3.2"
 
 
 def _complete(t):

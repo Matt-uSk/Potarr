@@ -1,0 +1,48 @@
+"""Réglages → Connexions, pannes et reprise (après e2e_agent.py, sur le banc de run_bench.sh)."""
+import json, os, subprocess, sys, time, requests
+AG = "http://127.0.0.1:7677"; QB = "http://127.0.0.1:8181"; n = 0
+def ok(c, l):
+    global n
+    if not c: print("ÉCHEC :", l); sys.exit(1)
+    n += 1; print("  ✓", l)
+S = requests.Session()
+ok(requests.post(AG+"/api/services/qbittorrent", json={}).status_code == 401, "sans connexion : refusé")
+S.post(AG+"/api/login", json={"username": "bobby", "password": "motdepasse-bob"})
+P = lambda name, **k: S.post(f"{AG}/api/services/{name}", json=k).json()
+st = lambda: S.get(AG+"/api/status").json()
+cfg = lambda: S.get(AG+"/api/settings").json()["settings"]
+M = "••••••••"
+ok("agent_token" not in cfg()["server"] and cfg()["qbit"]["password"] == M, "secrets jamais renvoyés")
+r = P("qbittorrent", url=QB, username="admin", password=M)
+ok(r["ok"] and "4.6.3" in r["version"] and not r["saved"], "qBit : test avec le mot de passe déjà enregistré")
+r = P("qbittorrent", url="http://127.0.0.1:1", username="admin", password=M, save=True)
+ok(not r["ok"] and "connexion refusée" in r["error"] and cfg()["qbit"]["url"] == QB, f"mauvais port : {r['error']} — rien d'enregistré")
+r = P("qbittorrent", url=QB, username="admin", password="faux", save=True)
+ok(not r["ok"] and "identifiants" in r["error"], "mauvais mot de passe : raison affichée")
+ok(P("qbittorrent", url=QB, username="admin", password="qbit-pass-bob", save=True)["saved"], "qBit : enregistré")
+r = P("radarr", url="http://127.0.0.1:7878", api_key=M)
+ok(r["ok"] and len(r["root_folders"]) == 2 and len(r["chosen"]) == 1, "Radarr : dossiers proposés, choix actuel coché")
+ok(not P("radarr", url="http://127.0.0.1:7878", api_key=M, root_folders=[], save=True)["ok"], "aucun dossier coché : refusé")
+r = P("radarr", url="http://127.0.0.1:7878", api_key=M, root_folders=r["root_folders"], save=True); time.sleep(4)
+ok(r["saved"] and st()["counts"]["movies"] == 3, "nouveau dossier partagé : le film apparaît")
+P("radarr", url="http://127.0.0.1:7878", api_key=M, root_folders=["/tmp/pa/data/media/films"], save=True); time.sleep(4)
+ok(st()["counts"]["movies"] == 2, "dossier décoché : le film disparaît")
+ok(P("sonarr", enabled=False, save=True)["ok"] and not P("radarr", enabled=False, save=True)["ok"], "Sonarr désactivable, mais pas les deux")
+ok(P("sonarr", enabled=True, url="http://127.0.0.1:8989", api_key=M, save=True)["saved"], "Sonarr réactivé avec sa clé conservée")
+ok(P("server", url="http://127.0.0.1:7676", save=True)["saved"] and not P("server", url="http://127.0.0.1:7878", save=True)["ok"], "serveur : bonne adresse acceptée, mauvaise refusée")
+print("panne de qBittorrent")
+subprocess.run(["pkill", "-f", "qbittorrent-nox"]); time.sleep(3)
+new = "/tmp/pa/data/media/films/Nouveau (2024)/Nouveau (2024).mkv"; os.makedirs(os.path.dirname(new), exist_ok=True)
+open(new, "wb").write(os.urandom(3_000_000))
+fx = json.load(open("/tmp/pa/radarr.json")); m = json.loads(json.dumps(fx["movies"][1])); m.update(id=50, title="Nouveau", year=2024, tmdbId=777)
+m["movieFile"].update(id=51, path=new, size=3_000_000, sceneName="Nouveau.2024.1080p-GRP"); fx["movies"].append(m); json.dump(fx, open("/tmp/pa/radarr.json", "w"))
+S.post(AG+"/api/services/check"); S.post(AG+"/api/sync"); time.sleep(5); s = st()
+ok("connexion refusée" in s["service_errors"]["qbittorrent"], "tableau de bord : raison exacte")
+h0 = s["prepare"]["hashed"]; ok(s["index"]["error"] and s["counts"]["needed"] == 1 and s["prepare"]["queue"] == 1, "préparation en pause, rien n'est haché pour rien")
+subprocess.Popen(["qbittorrent-nox", "--profile=/tmp/pa/qbt"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True); time.sleep(6)
+ok(not S.post(AG+"/api/services/check").json()["errors"], "qBit relancé, Retester : plus d'erreur")
+end = time.time() + 40
+while time.time() < end and st()["prepare"]["hashed"] == h0: time.sleep(2)
+ok(st()["prepare"]["hashed"] == h0 + 1 and not st()["index"]["error"], "la préparation reprend toute seule")
+idx = json.load(open("/tmp/pa/config/qindex.json")); ok(len(idx) == 2, "liste des fichiers de qBit conservée sur disque")
+print(f"\n{n} vérifications passées")

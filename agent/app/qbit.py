@@ -13,6 +13,18 @@ class QbitError(Exception):
     pass
 
 
+def _network_error(exc):
+    if isinstance(exc, requests.exceptions.ReadTimeout):
+        return QbitError("qBittorrent est joignable mais ne répond pas à temps (trop occupé ?)")
+    if isinstance(exc, requests.exceptions.ConnectTimeout):
+        return QbitError("qBittorrent injoignable : aucune réponse à cette adresse (pare-feu, IP ou port)")
+    if isinstance(exc, requests.exceptions.SSLError):
+        return QbitError("certificat HTTPS de qBittorrent refusé")
+    if "refused" in str(exc).lower():
+        return QbitError("qBittorrent injoignable : connexion refusée (éteint, ou mauvais port)")
+    return QbitError("qBittorrent injoignable (URL ou réseau)")
+
+
 # Action de qBit quand une limite de partage est atteinte : 3 = supprimer le
 # torrent ET ses fichiers. Dangereux pour un torrent qui seede depuis la
 # bibliothèque : potarr fixe donc toujours des limites illimitées par torrent.
@@ -35,7 +47,7 @@ class Qbit:
             r = self.s.post(f"{self.url}/api/v2/auth/login",
                             data={"username": self.username, "password": self.password}, timeout=self.timeout)
         except requests.RequestException as exc:
-            raise QbitError("qBittorrent injoignable (URL ou réseau)") from exc
+            raise _network_error(exc) from exc
         if r.status_code == 403:
             raise QbitError("qBittorrent a bloqué l'IP après trop d'échecs de connexion")
         if r.text.strip() != "Ok.":
@@ -48,7 +60,7 @@ class Qbit:
         try:
             r = self.s.request(method, f"{self.url}/api/v2{path}", timeout=self.timeout, **kw)
         except requests.RequestException as exc:
-            raise QbitError("qBittorrent injoignable (URL ou réseau)") from exc
+            raise _network_error(exc) from exc
         if r.status_code in (401, 403) and retry and not self.api_key:
             self._logged = False
             return self._req(method, path, retry=False, **kw)

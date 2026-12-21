@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.3.2
+- Agent : nouvelle section « Connexions » dans les réglages, pour modifier et retester Radarr, Sonarr, qBittorrent et l'adresse du serveur, et changer les dossiers partagés, sans refaire l'assistant
+- Agent : la raison d'une panne est affichée (connexion refusée, délai dépassé, identifiants…), avec un bouton « Retester » ; nouvel essai chaque minute tant qu'un service est en panne
+- Agent : la préparation se met en pause quand qBittorrent ne répond pas, au lieu de hacher pour rien
+- Agent : la liste des fichiers de qBittorrent est conservée entre deux redémarrages, pour ne plus le surcharger au démarrage
+
 ## v0.3.1
 Correctif de sécurité, mise à jour recommandée pour le serveur et les agents.
 - **Agent** : un torrent n'est plus démarré sur un fichier de la bibliothèque que s'il est vérifié à 100 % exactement. Avant, un fichier presque identique (99,99 %) pouvait être complété, donc réécrit, par qBittorrent

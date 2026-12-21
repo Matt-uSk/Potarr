@@ -259,7 +259,7 @@ def status():
         version=current_app.version, username=c["server"]["username"],
         server={"url": c["server"]["url"], "ok": st["server"], "error": st["server_error"]},
         torznab={"url": c["server"]["torznab_url"], "api_key": c["server"]["torznab_key"]},
-        services=st["services"], last_sync=st["last_sync"], sync_error=st["sync_error"],
+        services=st["services"], service_errors=st["service_errors"], last_sync=st["last_sync"], sync_error=st["sync_error"],
         counts=st["counts"], prepare=st["prepare"], seeding=st["seeding"], index=st["index"],
         hashing=c["hashing"], agent_url=c.get("agent_url") or "", jobs=list(st["jobs"]), errors=list(st["errors"]),
     )
@@ -276,8 +276,93 @@ def sync_now():
 @login_required
 def get_settings():
     v = current_app.settings.public()
+    v["server"] = {"url": v["server"]["url"]}
     return jsonify(settings={k: v[k] for k in ("radarr", "sonarr", "qbit", "paths", "seeding", "hashing", "sync_minutes",
-                                               "adding", "seerr", "agent_url")})
+                                               "adding", "seerr", "agent_url", "server")})
+
+
+@bp.post("/api/services/check")
+@login_required
+def services_check():
+    a = current_app.agent
+    a.check_services()
+    a.prepare_wake.set()
+    return jsonify(ok=True, services=a.status["services"], errors=a.status["service_errors"])
+
+
+def _secret(new, stored):
+    """Masked or missing: keep the stored one."""
+    return stored if new is None or Settings.masked(new) else str(new).strip()
+
+
+@bp.post("/api/services/<name>")
+@login_required
+def service_edit(name):
+    """Test a connection with new values and, with save=true, store them if it works."""
+    d = request.get_json(silent=True) or {}
+    settings, agent = current_app.settings, current_app.agent
+    c, save = settings.get(), bool(d.get("save"))
+    url = _clean_url(d.get("url"))
+    if name in ("radarr", "sonarr"):
+        other = "sonarr" if name == "radarr" else "radarr"
+        if save and not d.get("enabled", True):
+            if not c[other]["enabled"]:
+                return jsonify(ok=False, error="Il faut au moins Radarr ou Sonarr")
+            settings.update({name: {"enabled": False}})
+            agent.sync_now.set()
+            return jsonify(ok=True, disabled=True)
+        key = _secret(d.get("api_key"), c[name]["api_key"])
+        try:
+            _, st, roots = _test_arr({"url": d.get("url"), "api_key": key})
+        except arr.ArrError as exc:
+            return jsonify(ok=False, error=str(exc))
+        known = [r["path"] for r in roots]
+        chosen = [r.rstrip("/") for r in (d.get("root_folders") if d.get("root_folders") is not None
+                                           else c[name]["root_folders"])]
+        chosen = [r for r in chosen if r in known]
+        if save:
+            if not chosen:
+                return jsonify(ok=False, error="Choisis au moins un dossier à partager", root_folders=known, chosen=chosen)
+            settings.update({name: {"enabled": True, "url": url, "api_key": key, "root_folders": chosen}})
+        reply = {"version": f"{st['app']} {st['version']}", "root_folders": known, "chosen": chosen}
+    elif name == "qbittorrent":
+        q = {"url": url, "username": "", "password": "", "api_key": ""}
+        if not url:
+            return jsonify(ok=False, error="l'URL doit commencer par http:// ou https://")
+        if d.get("use_key"):
+            q["api_key"] = _secret(d.get("api_key"), c["qbit"]["api_key"])
+        else:
+            q["username"] = str(d.get("username") or "").strip()
+            new = d.get("password")
+            q["password"] = c["qbit"]["password"] if new is None or Settings.masked(new) else str(new)
+        try:
+            version, _, warn = _test_qbit(q)
+        except QbitError as exc:
+            return jsonify(ok=False, error=str(exc))
+        if save:
+            settings.update({"qbit": q})
+        reply = {"version": f"qBittorrent {version}", "warning": warn}
+    elif name == "server":
+        if not url:
+            return jsonify(ok=False, error="l'adresse doit commencer par http:// ou https://")
+        try:
+            srv = Server(url, c["server"]["agent_token"], timeout=20)
+            hello = srv.hello()
+            srv.heartbeat({"version": current_app.version, "services": agent.status["services"],
+                           "agent_url": c.get("agent_url") or None})
+        except ServerError as exc:
+            return jsonify(ok=False, error=str(exc))
+        if save:
+            settings.update({"server": {"url": url}})
+        reply = {"version": f"{hello.get('name')} {hello.get('version')}"}
+    else:
+        return jsonify(ok=False, error="service inconnu"), 404
+    if save:
+        if name != "server":
+            agent.check_services()
+        agent.sync_now.set()
+        agent.prepare_wake.set()
+    return jsonify(ok=True, saved=save, **reply)
 
 
 @bp.get("/api/arr-options")

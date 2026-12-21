@@ -246,5 +246,21 @@
   "élément absent du catalogue local (resynchronisation en cours ?)": "item missing from the local catalogue (resync in progress?)",
   "Trop d'essais : réessaie dans {a} min": "Too many attempts: try again in {a} min",
   "Requête trop volumineuse": "Request too large",
-  "téléchargement encore en cours chez ce membre": "still downloading at this member"
+  "téléchargement encore en cours chez ce membre": "still downloading at this member",
+  "qBittorrent est joignable mais ne répond pas à temps (trop occupé ?)": "qBittorrent is reachable but doesn't answer in time (too busy?)",
+  "qBittorrent injoignable : aucune réponse à cette adresse (pare-feu, IP ou port)": "qBittorrent unreachable: no answer at this address (firewall, IP or port)",
+  "qBittorrent injoignable : connexion refusée (éteint, ou mauvais port)": "qBittorrent unreachable: connection refused (stopped, or wrong port)",
+  "certificat HTTPS de qBittorrent refusé": "qBittorrent's HTTPS certificate was rejected",
+  "service inconnu": "unknown service",
+  "Jeton d'agent invalide": "Invalid agent token",
+  "Retester": "Test again",
+  "Modifier la connexion": "Edit the connection",
+  "Connexions": "Connections",
+  "Tester et enregistrer": "Test and save",
+  "Désactivé": "Disabled",
+  "non utilisé": "not used",
+  "En pause : qBittorrent ne répond pas. La préparation reprendra toute seule.": "Paused: qBittorrent isn't answering. Preparation will resume by itself.",
+  "Rien n'est enregistré si le test échoue : ta configuration actuelle reste en place.": "Nothing is saved if the test fails: your current configuration stays in place.",
+  "joignable": "reachable",
+  "injoignable": "unreachable"
 }

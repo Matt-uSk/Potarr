@@ -297,5 +297,11 @@
   "Trop d'essais : réessaie dans {a} min": "Too many attempts: try again in {a} min",
   "Requête trop volumineuse": "Request too large",
   "téléchargement encore en cours chez ce membre": "still downloading at this member",
-  "Le serveur est derrière un reverse proxy, mais TRUSTED_PROXIES vaut 0 : tous tes potes sont vus avec l'adresse du proxy, et les téléchargements entre eux échoueront. Mets TRUSTED_PROXIES=1 dans le docker-compose.yml, puis relance.": "The server is behind a reverse proxy, but TRUSTED_PROXIES is 0: all your friends appear with the proxy's address, and downloads between them will fail. Set TRUSTED_PROXIES=1 in docker-compose.yml, then restart."
+  "Le serveur est derrière un reverse proxy, mais TRUSTED_PROXIES vaut 0 : tous tes potes sont vus avec l'adresse du proxy, et les téléchargements entre eux échoueront. Mets TRUSTED_PROXIES=1 dans le docker-compose.yml, puis relance.": "The server is behind a reverse proxy, but TRUSTED_PROXIES is 0: all your friends appear with the proxy's address, and downloads between them will fail. Set TRUSTED_PROXIES=1 in docker-compose.yml, then restart.",
+  "qBittorrent est joignable mais ne répond pas à temps (trop occupé ?)": "qBittorrent is reachable but doesn't answer in time (too busy?)",
+  "qBittorrent injoignable : aucune réponse à cette adresse (pare-feu, IP ou port)": "qBittorrent unreachable: no answer at this address (firewall, IP or port)",
+  "qBittorrent injoignable : connexion refusée (éteint, ou mauvais port)": "qBittorrent unreachable: connection refused (stopped, or wrong port)",
+  "certificat HTTPS de qBittorrent refusé": "qBittorrent's HTTPS certificate was rejected",
+  "service inconnu": "unknown service",
+  "Jeton d'agent invalide": "Invalid agent token"
 }

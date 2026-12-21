@@ -158,7 +158,7 @@ Non : si c'est exactement la même release (même nom, même taille), vous parta
 À la synchro suivante, l'ancien disparaît du catalogue, le nouveau est préparé.
 
 **Je veux changer les dossiers partagés.**
-Ils se choisissent dans l'assistant. Pour en changer, refais l'assistant (voir « Tout recommencer » plus bas) : laisse le code vide et reprends ton identifiant et ton mot de passe, ton compte est conservé.
+Réglages → **Connexions** → Radarr ou Sonarr → **Tester**, coche ou décoche les dossiers, puis **Tester et enregistrer**.
 
 **Est-ce que l'agent doit être accessible depuis Internet ?**
 **Non, surtout pas.** L'agent appelle le serveur, jamais l'inverse. Laisse le port 7677 uniquement sur ton réseau local. Le seul port à ouvrir chez toi est celui de qBittorrent, comme pour n'importe quel torrent.
@@ -167,6 +167,9 @@ Ils se choisissent dans l'assistant. Pour en changer, refais l'assistant (voir �
 Demande à l'hébergeur du serveur : il supprime ton compte et t'envoie un nouveau code, puis tu refais l'assistant.
 
 ---
+
+**Un service est en panne, ou son adresse a changé.**
+Le tableau de bord donne la raison et un bouton **Retester**. Réglages → **Connexions** permet de modifier et tester Radarr, Sonarr, qBittorrent et l'adresse du serveur ; rien n'est enregistré si le test échoue.
 
 ## Mettre à jour
 
