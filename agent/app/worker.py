@@ -378,9 +378,16 @@ class Agent:
         tb = base64.b64decode(job["torrent"])
         info, _ = torrents.info_of(tb)
 
-        if q.get(ih):
+        present = q.get(ih)
+        if present and _complete(present):
             q.force_start(ih)
             return "done", "déjà présent dans qBittorrent", None
+        if present and present.get("category") == cat:
+            # Reste d'un essai interrompu, posé sur un fichier de la bibliothèque : le démarrer
+            # laisserait qBit « compléter », donc réécrire, ce fichier. On repart de zéro.
+            q.delete(ih)
+        elif present:  # téléchargement en cours du membre lui-même : on n'y touche pas
+            return "failed", "téléchargement encore en cours chez ce membre", None
 
         item = self.catalog.get(job.get("local_id") or "")
         src = (self.state.source_for(ih) or job.get("source_hash") or "").lower()
@@ -409,18 +416,27 @@ class Agent:
 
         savepath = self.map_path(os.path.dirname(path))
         q.add(tb, savepath, cat, tag, skip_checking=False, stopped=True)
-        q.wait_for(ih)
-        q.unlimited_sharing(ih)
-        torrent_file = info[b"name"].decode("utf-8", "replace")
-        real = os.path.basename(path)
-        if torrent_file != real:
-            q.rename_file(ih, torrent_file, real)
-            time.sleep(1)
-        q.recheck(ih)
-        progress = self._wait_check(q, ih)
-        if progress < 0.9999:
-            q.delete(ih)
-            return "failed", f"vérification à {progress * 100:.1f} % : fichier différent", "mismatch"
+        try:
+            q.wait_for(ih)
+            q.unlimited_sharing(ih)
+            torrent_file = info[b"name"].decode("utf-8", "replace")
+            real = os.path.basename(path)
+            if torrent_file != real:
+                q.rename_file(ih, torrent_file, real)
+                time.sleep(1)
+            q.recheck(ih)
+            progress = self._wait_check(q, ih)
+            # 100 % exactement, pas « presque » : au moindre bloc manquant, qBit le téléchargerait
+            # chez un autre membre et l'écrirait dans le fichier de la bibliothèque.
+            if not _complete(q.get(ih)):
+                q.delete(ih)
+                return "failed", f"vérification à {min(progress * 100, 99.99):.2f} % : fichier différent", "mismatch"
+        except QbitError:
+            try:
+                q.delete(ih)
+            except QbitError:
+                pass
+            raise
         q.start(ih)
         q.force_start(ih)
         self.state.mark_seeded(ih, {"name": job.get("name"), "at": int(time.time()), "mode": "fichier"})
@@ -519,7 +535,11 @@ class Agent:
                 self.error(f"heartbeat : {exc}")
             time.sleep(60)
 
-    version = "0.3.0"
+    version = "0.3.1"
+
+
+def _complete(t):
+    return bool(t) and float(t.get("progress") or 0) >= 1 and int(t.get("amount_left") or 0) == 0
 
 
 def _ts(value):

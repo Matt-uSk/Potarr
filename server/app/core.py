@@ -1,5 +1,6 @@
 """Catalogue ingest, torrent attachment and seed jobs."""
 import json
+import re
 import time
 
 from . import torrentmeta
@@ -14,21 +15,32 @@ def group_key(release_name: str, size: int) -> str:
     return f"{(release_name or '').strip().lower()}|{int(size or 0)}"
 
 
+CONTROL = re.compile(r"[\x00-\x1f\x7f\ufffe\uffff\ud800-\udfff]")
+MAX_INT = 2 ** 53
+
+
+def text(value, limit):
+    """Control characters would break the Torznab XML for every member."""
+    return CONTROL.sub("", str(value or "")).strip()[:limit]
+
+
+def as_int(v):
+    try:
+        n = int(v) if v not in (None, "") else None
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return n if n is None or abs(n) <= MAX_INT else None
+
+
 def _clean_item(raw: dict) -> dict:
     kind = raw.get("kind")
     if kind not in ("movie", "episode"):
         raise ValueError("kind doit valoir movie ou episode")
     local_id = str(raw.get("id") or "").strip()
-    release = str(raw.get("release_name") or "").strip()
-    size = int(raw.get("size") or 0)
+    release = text(raw.get("release_name"), 400)
+    size = as_int(raw.get("size")) or 0
     if not local_id or not release or size <= 0:
         raise ValueError("id, release_name et size sont obligatoires")
-
-    def as_int(v):
-        try:
-            return int(v) if v not in (None, "") else None
-        except (TypeError, ValueError):
-            return None
 
     q = raw.get("quality") or {}
     eps = raw.get("episodes") or []
@@ -38,18 +50,18 @@ def _clean_item(raw: dict) -> dict:
     return {
         "local_id": local_id[:120],
         "kind": kind,
-        "title": str(raw.get("title") or "")[:300],
+        "title": text(raw.get("title"), 300),
         "year": as_int(raw.get("year")),
         "tmdb_id": as_int(raw.get("tmdb_id")),
         "tvdb_id": as_int(raw.get("tvdb_id")),
-        "imdb_id": (str(raw.get("imdb_id") or "")[:20] or None),
+        "imdb_id": (text(raw.get("imdb_id"), 20) or None),
         "season": as_int(raw.get("season")),
         "episodes": json.dumps([e for e in (as_int(x) for x in eps) if e is not None]),
-        "release_name": release[:400],
+        "release_name": release,
         "size": size,
-        "quality": str(q.get("name") or "")[:60],
+        "quality": text(q.get("name"), 60),
         "resolution": as_int(q.get("resolution")),
-        "languages": json.dumps([str(l)[:40] for l in (raw.get("languages") or [])][:12]),
+        "languages": json.dumps([text(l, 40) for l in (raw.get("languages") or [])][:12]),
         "source_hash": src,
         "group_key": group_key(release, size),
         "added_at": str(raw.get("added") or "")[:40] or None,
@@ -64,7 +76,7 @@ def ingest_catalog(conn, user_id: int, raw_items: list, full: bool = True) -> di
     for raw in raw_items:
         try:
             cleaned.append(_clean_item(raw))
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, AttributeError):
             rejected += 1
 
     conn.execute("BEGIN")

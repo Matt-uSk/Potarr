@@ -59,3 +59,21 @@ for p in ("/tmp/pa/data/media/films/Arrival (2016)/Arrival (2016) - Bluray-1080p
           "/tmp/pa/data/media/films/Dune (2021)/Dune (2021) - WEBDL-2160p.mkv"):
     ok(os.path.exists(p), f"fichier toujours présent : {os.path.basename(p)}")
 print(f"\n{n} vérifications passées")
+
+print("un seul bloc différent sur 12 800")
+PL, N = 16384, 12800
+p3 = f"{d}/Presque (2020).mkv"; good = bytearray(os.urandom(PL * N))
+with open(p3, "wb") as fh: fh.write(good)
+evil = bytearray(good); evil[PL * 5000:PL * 5000 + 6] = b"PIRATE"
+info3 = bencode.encode({"name": "Presque.2020-GRP.mkv", "length": len(evil), "piece length": PL, "private": 1, "source": b"potarr",
+                        "pieces": b"".join(hashlib.sha1(evil[i * PL:(i + 1) * PL]).digest() for i in range(N))})
+ih3 = torrents.info_hash(info3); tb3 = bencode.encode({"announce": "http://127.0.0.1:9/announce", "info": bencode.decode(info3)})
+a.catalog = {"r3": {"id": "r3", "size": len(evil), "_path": p3}}
+job3 = {"id": 3, "info_hash": ih3, "source_hash": None, "name": "Presque", "local_id": "r3", "torrent": base64.b64encode(tb3).decode()}
+state, detail, reason = a.seed(job3)
+ok(state == "failed" and reason == "mismatch" and q.get(ih3) is None, f"refusé et retiré de qBit ({detail}) : rien ne peut réécrire le fichier")
+q.add(tb3, d, "potarr", "potarr", skip_checking=False, stopped=True); q.wait_for(ih3)
+state, _, reason = a.seed(job3)
+ok(state == "failed" and q.get(ih3) is None, "reste d'un essai interrompu : jamais démarré, retiré")
+ok(hashlib.md5(open(p3, "rb").read()).digest() == hashlib.md5(good).digest(), "fichier de la bibliothèque intact")
+print(f"\n{n} vérifications passées")

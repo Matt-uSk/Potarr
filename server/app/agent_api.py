@@ -8,7 +8,7 @@ import time
 from flask import Blueprint, current_app, jsonify, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import core, db, security, torrentmeta
+from . import core, db, ratelimit, security, torrentmeta
 
 PRIORITY_TTL = 7 * 86400
 bp = Blueprint("agent", __name__, url_prefix="/api/agent")
@@ -38,8 +38,12 @@ def hello():
 
 @bp.post("/invite/check")
 def invite_check():
-    time.sleep(0.3)  # freine l'énumération
+    wait = current_app.guesses.take(request.remote_addr)
+    if wait:
+        return jsonify(ok=False, error=ratelimit.message(wait)), 429
     _, why = _invite_ok(db.get(), (request.get_json(silent=True) or {}).get("code"))
+    if why is None:
+        current_app.guesses.give_back(request.remote_addr)
     return jsonify(ok=why is None, error=why)
 
 
@@ -49,12 +53,14 @@ def register():
         return jsonify(error="Serveur pas encore configuré"), 503
     data = request.get_json(silent=True) or {}
     conn = db.get()
-    time.sleep(0.3)
     username = (data.get("username") or "").strip()
     password = data.get("password") or ""
     services = data.get("services") or {}
     if not services.get("qbittorrent") or not (services.get("radarr") or services.get("sonarr")):
         return jsonify(error="qBittorrent et au moins Radarr ou Sonarr doivent être validés"), 400
+    wait = current_app.guesses.take(request.remote_addr)
+    if wait:
+        return jsonify(error=ratelimit.message(wait)), 429
     existing = conn.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
     if existing:
         return _attach_agent(conn, existing, password, data, services)
@@ -63,6 +69,7 @@ def register():
         if not (data.get("invite") or "").strip():
             why = "Code d'invitation requis pour créer un compte (ou identifiant existant mal saisi)"
         return jsonify(error=why), 403
+    current_app.guesses.give_back(request.remote_addr)
     if not USERNAME_RE.match(username):
         return jsonify(error="Identifiant : 2 à 32 caractères, lettres, chiffres, . _ -"), 400
     if len(password) < 10:
@@ -111,6 +118,7 @@ def _attach_agent(conn, user, password, data, services):
     password proves ownership. The previous agent of this account stops working."""
     if not check_password_hash(user["password_hash"], password):
         return jsonify(error="Cet identifiant existe déjà et le mot de passe ne correspond pas"), 409
+    current_app.guesses.give_back(request.remote_addr)
     if user["banned"]:
         return jsonify(error="Compte suspendu"), 403
     token = security.new_token(32)
@@ -129,11 +137,15 @@ def _attach_agent(conn, user, password, data, services):
 @security.agent_required
 def heartbeat():
     data = request.get_json(silent=True) or {}
+    # Affiché chez l'admin : on ne garde que ce qui est attendu, dans le bon type.
+    services = data.get("services") if isinstance(data.get("services"), dict) else {}
+    hashing = data.get("hashing") if isinstance(data.get("hashing"), dict) else {}
+    errors = data.get("errors") if isinstance(data.get("errors"), list) else []
     status = {
-        "services": data.get("services") or {},
-        "hashing": data.get("hashing") or {},
-        "seeding": int(data.get("seeding") or 0),
-        "errors": [str(e)[:200] for e in (data.get("errors") or [])][:10],
+        "services": {k: bool(services[k]) for k in ("radarr", "sonarr", "qbittorrent") if k in services},
+        "hashing": {"pending": core.as_int(hashing.get("pending")) or 0},
+        "seeding": core.as_int(data.get("seeding")) or 0,
+        "errors": [str(e)[:200] for e in errors[:10]],
     }
     url = str(data.get("agent_url") or "").strip().rstrip("/")[:200]
     if not re.match(r"^https?://[^\s/]+(/[^\s]*)?$", url):

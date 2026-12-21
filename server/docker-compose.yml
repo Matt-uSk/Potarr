@@ -4,6 +4,8 @@ services:
     image: ghcr.io/matt-usk/potarr-server:latest
     container_name: potarr-server
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     ports:
       # Même port des deux côtés. Pour en changer, modifie SEULEMENT le nombre de gauche.
       - "7676:7676"

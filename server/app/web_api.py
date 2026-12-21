@@ -8,7 +8,7 @@ import time
 from flask import Blueprint, current_app, jsonify, request, send_from_directory, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import db, security, tmdb
+from . import db, ratelimit, security, tmdb
 
 bp = Blueprint("web", __name__)
 
@@ -94,28 +94,33 @@ def setup():
     except Exception:
         conn.execute("ROLLBACK")
         return jsonify(error="Le serveur est déjà configuré"), 403
-    row = conn.execute("SELECT id FROM users WHERE username=?", (username,)).fetchone()
-    session.clear()
-    session["uid"] = row["id"]
+    security.start_session(conn.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone())
     return jsonify(ok=True)
 
 
 # ---------------------------------------------------------------- session
+# Vérifié quand l'identifiant n'existe pas, pour que la réponse prenne le même temps.
+_DUMMY_HASH = generate_password_hash("identifiant inconnu")
+
+
 @bp.post("/api/login")
 def login():
     if not security.configured():
         return jsonify(error="Configuration initiale requise", setup=True), 401
     data = request.get_json(silent=True) or {}
-    time.sleep(0.4)
+    ip = request.remote_addr
+    wait = current_app.guesses.take(ip)
+    if wait:
+        return jsonify(error=ratelimit.message(wait)), 429
     row = db.get().execute("SELECT * FROM users WHERE username=?",
                            ((data.get("username") or "").strip(),)).fetchone()
-    if not row or not check_password_hash(row["password_hash"], data.get("password") or ""):
+    good = check_password_hash(row["password_hash"] if row else _DUMMY_HASH, str(data.get("password") or ""))
+    if not row or not good:
         return jsonify(error="Identifiants incorrects"), 401
+    current_app.guesses.give_back(ip)
     if row["banned"]:
         return jsonify(error="Compte suspendu"), 403
-    session.clear()
-    session["uid"] = row["id"]
-    session.permanent = True
+    security.start_session(row)
     return jsonify(ok=True)
 
 
@@ -341,6 +346,7 @@ def change_password():
         return jsonify(error="Nouveau mot de passe : 10 caractères minimum"), 400
     db.get().execute("UPDATE users SET password_hash=? WHERE id=?",
                      (generate_password_hash(data["new"]), request.user["id"]))
+    security.start_session(db.get().execute("SELECT * FROM users WHERE id=?", (request.user["id"],)).fetchone())
     return jsonify(ok=True)
 
 
@@ -384,6 +390,8 @@ def admin_overview():
         "wan_ip": db.setting(conn, "wan_ip", ""),
         "wan_auto": current_app.wan_auto.get("ip"),
         "wan_effective": current_app.wan_ip(),
+        # derrière un proxy mais TRUSTED_PROXIES=0 : tous les pairs auraient l'IP du proxy
+        "proxy_untrusted": bool(request.headers.get("X-Forwarded-For")) and not current_app.trusted_hops,
     }
     torrents = conn.execute("SELECT COUNT(*) c FROM torrents").fetchone()["c"]
     return jsonify(users=users, invites=invites, settings=settings,

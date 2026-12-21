@@ -5,6 +5,8 @@ services:
     image: ghcr.io/matt-usk/potarr-agent:latest
     container_name: potarr-agent
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     ports:
       # Même port des deux côtés. Pour en changer, modifie SEULEMENT le nombre de gauche.
       - "7677:7677"

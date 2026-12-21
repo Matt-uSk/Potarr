@@ -539,6 +539,7 @@ views.admin = async () => {
   };
   app.innerHTML = `
     <h1>${t("Administration")} <span class="ver">v${esc(ME?.version || "?")}</span></h1>
+    ${d.settings.proxy_untrusted ? `<section class="card"><p class="warn" style="margin:0">${t("Le serveur est derrière un reverse proxy, mais TRUSTED_PROXIES vaut 0 : tous tes potes sont vus avec l'adresse du proxy, et les téléchargements entre eux échoueront. Mets TRUSTED_PROXIES=1 dans le docker-compose.yml, puis relance.")}</p></section>` : ""}
     <section class="card">
       <h2>${t("Inviter un pote")}</h2>
       <p class="muted small">${t("Un code sert une seule fois. Ton pote le saisit dans l'assistant de son agent, avec l'adresse {url}.", { url: `<span class="mono">${esc(d.settings.public_url)}</span>` })}</p>

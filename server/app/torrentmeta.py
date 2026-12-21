@@ -15,6 +15,13 @@ def info_hash(info_raw: bytes) -> str:
     return hashlib.sha1(info_raw).hexdigest()
 
 
+def _safe_component(part):
+    """A member's torrent must never name a path outside its own folder."""
+    if (not isinstance(part, bytes) or part in (b"", b".", b"..") or b"/" in part or b"\\" in part
+            or any(c < 32 or c == 127 for c in part)):
+        raise TorrentError("nom de fichier interdit dans le torrent")
+
+
 def validate_info(info_raw: bytes) -> dict:
     """Return a summary of a bencoded `info` dict, or raise TorrentError.
 
@@ -42,10 +49,22 @@ def validate_info(info_raw: bytes) -> dict:
     if not isinstance(pieces, bytes) or len(pieces) % 20 or not isinstance(plen, int) or plen <= 0:
         raise TorrentError("pieces ou piece length invalide")
 
+    _safe_component(info[b"name"])
     if b"files" in info:
-        lengths = [int(f.get(b"length", 0)) for f in info[b"files"]]
+        files = info[b"files"]
+        if not isinstance(files, list) or not files or not all(isinstance(f, dict) for f in files):
+            raise TorrentError("liste de fichiers invalide")
+        for f in files:
+            path = f.get(b"path")
+            if not isinstance(path, list) or not path:
+                raise TorrentError("chemin de fichier invalide")
+            for part in path:
+                _safe_component(part)
+        lengths = [f.get(b"length") for f in files]
     else:
-        lengths = [int(info.get(b"length", 0))]
+        lengths = [info.get(b"length")]
+    if any(not isinstance(n, int) or n < 0 for n in lengths):
+        raise TorrentError("taille de fichier invalide")
     total, nfiles = sum(lengths), len(lengths)
     expected = -(-total // plen) if total else 0
     if expected != len(pieces) // 20:

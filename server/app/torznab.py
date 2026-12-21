@@ -238,6 +238,6 @@ def download(info_hash):
     data = torrentmeta.build_torrent(t["info_raw"], announce, comment="potarr")
     core.request_seed(conn, current_app.swarms, t["id"], t["info_hash"], user["id"])
     resp = Response(data, mimetype="application/x-bittorrent")
-    safe = "".join(c if c.isalnum() or c in "._-" else "_" for c in t["name"])[:150] or t["info_hash"]
+    safe = "".join(c if c.isascii() and (c.isalnum() or c in "._-") else "_" for c in t["name"])[:150] or t["info_hash"]
     resp.headers["Content-Disposition"] = f'attachment; filename="{safe}.torrent"'
     return resp

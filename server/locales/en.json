@@ -293,5 +293,9 @@
   "{a} : saisons {b} suivies, recherche lancée": "{a}: seasons {b} monitored, search started",
   "{a} illisible ici — monte le volume au même chemin que dans {b}": "{a} can't be read here — mount the volume at the same path as in {b}",
   "échec : {a}": "failed: {a}",
-  "élément absent du catalogue local (resynchronisation en cours ?)": "item missing from the local catalogue (resync in progress?)"
+  "élément absent du catalogue local (resynchronisation en cours ?)": "item missing from the local catalogue (resync in progress?)",
+  "Trop d'essais : réessaie dans {a} min": "Too many attempts: try again in {a} min",
+  "Requête trop volumineuse": "Request too large",
+  "téléchargement encore en cours chez ce membre": "still downloading at this member",
+  "Le serveur est derrière un reverse proxy, mais TRUSTED_PROXIES vaut 0 : tous tes potes sont vus avec l'adresse du proxy, et les téléchargements entre eux échoueront. Mets TRUSTED_PROXIES=1 dans le docker-compose.yml, puis relance.": "The server is behind a reverse proxy, but TRUSTED_PROXIES is 0: all your friends appear with the proxy's address, and downloads between them will fail. Set TRUSTED_PROXIES=1 in docker-compose.yml, then restart."
 }

@@ -2,13 +2,12 @@
 import json
 import os
 import re
-import time
 from functools import wraps
 
 from flask import Blueprint, current_app, jsonify, request, send_from_directory, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import arr
+from . import arr, ratelimit
 from .config import Settings
 from .qbit import SHARE_ACTION_DELETE_FILES, Qbit, QbitError
 from .seerr import Seerr, SeerrError
@@ -231,10 +230,13 @@ def login():
         return jsonify(error="Configuration requise", setup=True), 401
     d = request.get_json(silent=True) or {}
     ui = current_app.settings.get()["ui"]
-    time.sleep(0.4)
+    wait = current_app.guesses.take(request.remote_addr)
+    if wait:
+        return jsonify(error=ratelimit.message(wait)), 429
     if d.get("username", "").strip().lower() != ui["username"].lower() or \
             not check_password_hash(ui["password_hash"], d.get("password") or ""):
         return jsonify(error="Identifiants incorrects"), 401
+    current_app.guesses.give_back(request.remote_addr)
     session.clear()
     session["ok"] = True
     return jsonify(ok=True)

@@ -30,7 +30,12 @@ def encode(obj) -> bytes:
     raise BencodeError(f"type non encodable : {type(obj).__name__}")
 
 
-def _decode(data: bytes, i: int):
+MAX_DEPTH = 50
+
+
+def _decode(data: bytes, i: int, depth: int = 0):
+    if depth > MAX_DEPTH:
+        raise BencodeError("structure trop imbriquée")
     if i >= len(data):
         raise BencodeError("fin de données inattendue")
     c = data[i:i + 1]
@@ -43,21 +48,21 @@ def _decode(data: bytes, i: int):
     if c == b"l":
         out, i = [], i + 1
         while data[i:i + 1] != b"e":
-            v, i = _decode(data, i)
+            v, i = _decode(data, i, depth + 1)
             out.append(v)
         return out, i + 1
     if c == b"d":
         out, i = {}, i + 1
         last = None
         while data[i:i + 1] != b"e":
-            k, i = _decode(data, i)
+            k, i = _decode(data, i, depth + 1)
             if not isinstance(k, bytes):
                 raise BencodeError("clé de dictionnaire non textuelle")
             if last is not None and k <= last:
                 raise BencodeError("clés de dictionnaire non triées")
             last = k
             start = i
-            v, i = _decode(data, i)
+            v, i = _decode(data, i, depth + 1)
             out[k] = v
             if k == b"info":
                 out[b"__info_raw__"] = data[start:i]

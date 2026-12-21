@@ -112,3 +112,6 @@ disposition du torrent différente de notre fichier
 vérification à {a} % : fichier différent
 élément absent du catalogue local (resynchronisation en cours ?)
 le fichier a changé pendant le hachage
+Trop d'essais : réessaie dans {a} min
+Requête trop volumineuse
+téléchargement encore en cours chez ce membre

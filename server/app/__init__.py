@@ -6,14 +6,37 @@ from datetime import timedelta
 
 import requests
 
-from flask import Flask
+from flask import Flask, jsonify, request
+from flask.sessions import SecureCookieSessionInterface
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from . import db
+from .ratelimit import Limiter
 from .tmdb import Enricher
 from .tracker import Swarms
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
+
+
+SECURITY_HEADERS = {
+    # Aucun script hors des fichiers de l'app : un titre, un nom de release ou une
+    # traduction piégés ne peuvent rien exécuter.
+    "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+                               "img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; "
+                               "frame-ancestors 'none'",
+    "X-Frame-Options": "DENY",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+}
+
+SMALL_BODY = 256 * 1024
+BIG_BODY_PATHS = ("/api/agent/catalog", "/api/agent/torrents/")  # réservées aux agents authentifiés
+
+
+class SessionInterface(SecureCookieSessionInterface):
+    def get_cookie_secure(self, app):
+        # HTTPS (direct ou via le proxy) → cookie réservé à HTTPS ; http:// en local reste possible
+        return bool(app.config["SESSION_COOKIE_SECURE"] or request.is_secure)
 
 
 def _load_secret() -> str:
@@ -57,6 +80,23 @@ def create_app() -> Flask:
     hops = int(os.environ.get("TRUSTED_PROXIES", "0") or 0)
     if hops > 0:
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=hops, x_proto=hops, x_host=hops)
+
+    app.trusted_hops = hops
+    app.session_interface = SessionInterface()
+    app.guesses = Limiter()
+
+    @app.before_request
+    def limit_body():
+        if not request.path.startswith(BIG_BODY_PATHS):
+            request.max_content_length = SMALL_BODY
+            if (request.content_length or 0) > SMALL_BODY:
+                return jsonify(error="Requête trop volumineuse"), 413
+
+    @app.after_request
+    def security_headers(resp):
+        for k, v in SECURITY_HEADERS.items():
+            resp.headers.setdefault(k, v)
+        return resp
 
     db.init()
     app.teardown_appcontext(db.close)

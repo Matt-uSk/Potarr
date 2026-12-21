@@ -52,12 +52,23 @@ def configured() -> bool:
     return db.setting(db.get(), "configured") == "1"
 
 
+def _fingerprint(row) -> str:
+    return hash_token(row["password_hash"])[:16]
+
+
+def start_session(row):
+    session.clear()
+    session["uid"] = row["id"]
+    session["fp"] = _fingerprint(row)  # changer de mot de passe ferme toutes les autres sessions
+    session.permanent = True
+
+
 def current_user():
     uid = session.get("uid")
     if not uid:
         return None
     row = db.get().execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
-    if not row or row["banned"]:
+    if not row or row["banned"] or not same(session.get("fp"), _fingerprint(row)):
         session.clear()
         return None
     return row

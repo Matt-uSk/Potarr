@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.1
+Correctif de sécurité, mise à jour recommandée pour le serveur et les agents.
+- **Agent** : un torrent n'est plus démarré sur un fichier de la bibliothèque que s'il est vérifié à 100 % exactement. Avant, un fichier presque identique (99,99 %) pouvait être complété, donc réécrit, par qBittorrent
+- **Agent** : le reste d'un essai interrompu n'est plus jamais redémarré
+- Connexion, inscription et codes d'invitation : 10 échecs par adresse et par 10 minutes
+- Changer son mot de passe ferme toutes les autres sessions (reconnexion nécessaire après cette mise à jour)
+- En-têtes de sécurité (CSP, anti-iframe…), cookie réservé à HTTPS quand le site est en HTTPS
+- Requêtes trop volumineuses refusées avant connexion
+- Torrents et catalogues des membres contrôlés plus strictement (chemins, caractères de contrôle, imbrication)
+- Administration : alerte si le serveur est derrière un proxy avec `TRUSTED_PROXIES=0`
+- Corrigé : téléchargement impossible d'un torrent au nom non latin
+
 ## v0.3.0
 - Interface multilingue : anglais et français inclus, langue choisie dans « Mon compte » (serveur, enregistrée sur le compte) ou « Réglages » (agent), langue du navigateur par défaut
 - Traductions dans de simples fichiers `locales/<code>.json`, testables sans reconstruire via `config/locales/` ; outil `tools/i18n.py` pour repérer ce qui manque
