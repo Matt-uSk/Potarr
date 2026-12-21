@@ -213,6 +213,7 @@ function show(name) {
   if (!views[name] || (name === "admin" && !ME?.user?.is_admin)) name = "catalog";
   location.hash = name;
   nav.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
+  app.classList.toggle("wide", name === "catalog");
   app.innerHTML = `<p class="muted">${t("Chargement…")}</p>`;
   views[name]().catch((e) => { if (e.setup || e.raw === "Non authentifié") boot(); else app.innerHTML = `<p class="err">${esc(e.message)}</p>`; });
 }
@@ -220,6 +221,8 @@ nav.querySelectorAll("[data-view]").forEach((b) => (b.onclick = () => show(b.dat
 
 /* Catalogue */
 const PAGE_SIZES = [24, 48, 96, 200, 0];  // 0 = tout
+const TILE = { min: 90, max: 300, def: 150 };  // largeur minimale d'une affiche, propre à chaque écran
+const tileSize = () => { let n = 0; try { n = +localStorage.getItem("potarr.tile"); } catch { /* stockage indisponible */ } return n >= TILE.min && n <= TILE.max ? n : TILE.def; };
 const loadPrefs = () => { try { return JSON.parse(localStorage.getItem("potarr.catalog") || "{}") || {}; } catch { return {}; } };
 let lastPage = 1;  // gardée au retour d'une fiche, pas d'une visite à l'autre
 const savePrefs = ({ page, ...p }) => { lastPage = page; try { localStorage.setItem("potarr.catalog", JSON.stringify(p)); } catch { /* stockage indisponible */ } };
@@ -264,10 +267,13 @@ views.catalog = async () => {
       <button class="sm ghost" id="reset">${t("Réinitialiser")}</button>
     </div>
     <div class="row between tight pagebar"><p class="muted small" id="count" style="margin:0"></p>
-      <label class="perpage small">${t("Par page")} <select id="per" aria-label="${t("Titres par page")}">${PAGE_SIZES.map((n) => `<option value="${n}">${n || t("Tout")}</option>`).join("")}</select></label></div>
+      <div class="viewopts"><label class="sizer small">${t("Taille des affiches")} <input id="size" type="range" min="${TILE.min}" max="${TILE.max}" step="10" value="${tileSize()}"></label>
+      <label class="perpage small">${t("Par page")} <select id="per" aria-label="${t("Titres par page")}">${PAGE_SIZES.map((n) => `<option value="${n}">${n || t("Tout")}</option>`).join("")}</select></label></div></div>
     <nav class="pager" id="pager-top" aria-label="Pages"></nav>
     <div class="posters" id="grid"></div>
     <nav class="pager" id="pager" aria-label="Pages"></nav>`;
+  app.style.setProperty("--tile", `${tileSize()}px`);
+  $("#size").oninput = (e) => { app.style.setProperty("--tile", `${e.target.value}px`); try { localStorage.setItem("potarr.tile", e.target.value); } catch { /* idem */ } };
   $("#k").value = st.kind; $("#sort").value = SORTS[st.sort] ? st.sort : "added"; $("#qual").value = st.qual;
   $("#hide").checked = st.hideMine; $("#ready").checked = st.ready; $("#per").value = String(st.per);
   let all = [], list = [], pending = 0, poll, baseCount = "";
@@ -276,8 +282,8 @@ views.catalog = async () => {
   const renderRecent = () => {
     const box = $("#recent");
     if (!box) return;
-    const items = [...all].filter((it) => addedTs(it)).sort((a, b) => addedTs(b) - addedTs(a)).slice(0, 12);
-    box.hidden = !!st.q || st.page > 1 || !items.length;  // les filtres ne concernent que la grille
+    const items = [...all].filter((it) => addedTs(it)).sort((a, b) => addedTs(b) - addedTs(a)).slice(0, 24);
+    box.hidden = ME?.user?.show_recent === false || !!st.q || st.page > 1 || !items.length;  // les filtres ne concernent que la grille
     if (box.hidden) return;
     box.innerHTML = `<div class="row between tight"><h2 style="margin:0">${t("Ajoutés récemment")}</h2>
       <button class="sm ghost" id="recent-all">${t("Tout voir")}</button></div>
@@ -390,6 +396,7 @@ async function detail(it) {
   if (it.tmdb_id) p.set("tmdb_id", it.tmdb_id); else if (it.tvdb_id) p.set("tvdb_id", it.tvdb_id);
   else { app.insertAdjacentHTML("afterbegin", `<p class="err">${t("Ce titre n'a pas d'identifiant TMDB ou TVDB : pas de fiche.")}</p>`); return; }
   const d = await api(`/api/title?${p}`);
+  app.classList.remove("wide");
   const series = d.kind === "episode";
   const target = series ? "Sonarr" : "Radarr";
   let body;
@@ -494,6 +501,7 @@ views.account = async () => {
       <h2>${t("Préférences")}</h2>
       <label>${t("Langue")}<select id="lang">${langOptions()}</select></label>
       <p class="small muted">${t("Enregistrée sur ton compte. Une langue manque ? Les traductions sont de simples fichiers, voir le dépôt GitHub.")}</p>
+      <label class="check"><input type="checkbox" id="show-recent" ${ME?.user?.show_recent === false ? "" : "checked"}> ${t("Afficher « Ajoutés récemment » en haut du catalogue")}</label>
     </section>
     <section class="card">
       <h2>${t("Mot de passe")}</h2>
@@ -505,6 +513,11 @@ views.account = async () => {
       <button class="sm" id="pwgo">${t("Changer le mot de passe")}</button>
     </section>
     <p class="small muted">${t("Serveur potarr version {v}", { v: esc(ME?.version || "?") })}${a.agent.version ? " · " + t("ton agent : version {v}", { v: esc(a.agent.version) }) : ""}</p>`;
+  $("#show-recent").onchange = async (e) => {
+    const on = e.target.checked;
+    try { await api("/api/account/prefs", { method: "POST", body: { show_recent: on } }); ME.user.show_recent = on; }
+    catch (_) { e.target.checked = !on; }
+  };
   $("#lang").onchange = async (e) => {
     await setLang(e.target.value);
     await api("/api/account/lang", { method: "POST", body: { lang: e.target.value } }).catch(() => {});

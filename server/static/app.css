@@ -46,7 +46,7 @@ button.sm { padding: .35rem .7rem; font-size: .85rem; min-height: 34px; }
 
 .toolbar { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem; }
 .toolbar input { flex: 1 1 260px; margin: 0; } .toolbar select { width: auto; margin: 0; }
-.posters { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 1.25rem 1rem; align-items: start; }
+.posters { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--tile, 150px), 45%), 1fr)); gap: 1.25rem 1rem; align-items: start; }
 .tile { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; background: none; border: 0; padding: 0; text-align: left; color: var(--ink); min-height: 0; border-radius: 8px; cursor: pointer; font: inherit; }
 .tile .t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .tile .img { position: relative; aspect-ratio: 2 / 3; border-radius: 8px; background: var(--panel-2); display: flex; align-items: flex-end; padding: .6rem; color: var(--muted); font-size: .85rem; border: 1px solid var(--line); overflow: hidden; }
@@ -135,7 +135,7 @@ details.season > .list { margin-bottom: .75rem; }
 /* « Ajoutés récemment » */
 .recent { margin-bottom: 1.5rem; }
 .recent > .row { margin-bottom: .75rem; }
-.strip { display: grid; grid-auto-flow: column; grid-auto-columns: 118px; gap: .75rem; overflow-x: auto; padding-bottom: .5rem; scroll-snap-type: x proximity; }
+.strip { display: grid; grid-auto-flow: column; grid-auto-columns: calc(var(--tile, 150px) * .8); gap: .75rem; overflow-x: auto; padding-bottom: .5rem; scroll-snap-type: x proximity; }
 .strip .tile { scroll-snap-align: start; }
 .tile.mini .t { font-size: .82rem; }
 .tile.mini .s { font-size: .75rem; }
@@ -143,3 +143,9 @@ details.season > .list { margin-bottom: .75rem; }
 
 .sname-pill { font-size: .8rem; font-weight: 600; letter-spacing: 0; color: var(--teal); background: rgba(79,184,165,.16); border-radius: 999px; padding: .12rem .6rem; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 480px) { .sname-pill { max-width: 8rem; } }
+
+/* Le catalogue prend toute la largeur de la fenêtre ; les autres pages restent lisibles à 1100 px. */
+.wrap.wide { max-width: none; }
+.viewopts { display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; }
+.sizer { display: flex; align-items: center; gap: .5rem; margin: 0; white-space: nowrap; }
+.sizer input { width: 130px; min-height: 0; margin: 0; padding: 0; accent-color: var(--teal); cursor: pointer; }

@@ -303,5 +303,7 @@
   "qBittorrent injoignable : connexion refusée (éteint, ou mauvais port)": "qBittorrent unreachable: connection refused (stopped, or wrong port)",
   "certificat HTTPS de qBittorrent refusé": "qBittorrent's HTTPS certificate was rejected",
   "service inconnu": "unknown service",
-  "Jeton d'agent invalide": "Invalid agent token"
+  "Jeton d'agent invalide": "Invalid agent token",
+  "Taille des affiches": "Poster size",
+  "Afficher « Ajoutés récemment » en haut du catalogue": "Show “Recently added” at the top of the catalogue"
 }

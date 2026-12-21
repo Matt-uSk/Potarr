@@ -41,6 +41,7 @@ def me():
         user=None if not user else {
             "username": user["username"], "is_admin": bool(user["is_admin"]),
             "agent_url": user["agent_url"], "has_agent": bool(user["agent_token_hash"]), "lang": user["lang"],
+            "show_recent": user["show_recent"] != 0,
         },
         server_name=db.setting(db.get(), "server_name", "potarr"),
     )
@@ -336,6 +337,16 @@ def set_lang():
     if not LOCALE_RE.match(code):
         return jsonify(error="langue inconnue"), 400
     db.get().execute("UPDATE users SET lang=? WHERE id=?", (code, request.user["id"]))
+    return jsonify(ok=True)
+
+
+@bp.post("/api/account/prefs")
+@security.login_required
+def set_prefs():
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data.get("show_recent"), bool):
+        return jsonify(error="réglage invalide"), 400
+    db.get().execute("UPDATE users SET show_recent=? WHERE id=?", (int(data["show_recent"]), request.user["id"]))
     return jsonify(ok=True)
 
 

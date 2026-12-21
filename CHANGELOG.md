@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.3.4
+- Serveur : le catalogue utilise toute la largeur de la fenêtre, avec autant d'affiches par ligne que possible
+- Serveur : curseur « Taille des affiches », mémorisé sur chaque appareil
+- Serveur : option dans « Mon compte » pour masquer le bandeau « Ajoutés récemment » ; il montre maintenant 24 titres
+
 ## v0.3.3
 - Serveur : le nom du serveur s'affiche à côté du logo et dans l'onglet du navigateur
 - « Ajoutés récemment » reste visible quand un filtre est actif ; seule une recherche, ou les pages suivantes, le masque
