@@ -400,20 +400,25 @@ async function detail(it) {
   const series = d.kind === "episode";
   const target = series ? "Sonarr" : "Radarr";
   let body;
+  // Séries : ce que les potes ont et que je n'ai pas, épisode par épisode (peu importe la release).
+  const mineIn = (n) => new Set((d.my_episodes || {})[String(n)] || []);
+  const missing = new Map();
+  const owned = series ? d.releases.some((r) => r.mine) : false;
   if (series) {
+    d.releases.forEach((r) => { const n = r.season ?? -1, have = mineIn(n); r.episodes.forEach((e) => { if (!have.has(e)) { if (!missing.has(n)) missing.set(n, new Set()); missing.get(n).add(e); } }); });
     const seasons = new Map();
     d.releases.forEach((r) => { const k = r.season ?? -1; if (!seasons.has(k)) seasons.set(k, []); seasons.get(k).push(r); });
     const order = [...seasons.keys()].sort((x, y) => x - y);
     body = order.map((n) => {
       const rels = seasons.get(n).sort((x, y) => (y.pack - x.pack) || ((x.episodes[0] || 0) - (y.episodes[0] || 0)));
       const eps = new Set(rels.flatMap((r) => r.episodes));
-      const ready = rels.filter((r) => r.ready).length, mine = rels.every((r) => r.mine);
+      const ready = rels.filter((r) => r.ready).length, mine = rels.every((r) => r.mine) || (mineIn(n).size > 0 && !missing.has(n));
       const who = [...new Set(rels.flatMap((r) => r.holders))];
       return `<details class="season" data-season="${n}">
         <summary><span class="chev" aria-hidden="true"></span>
           <span class="sname">${n < 0 ? t("Saison inconnue") : n === 0 ? t("Spéciaux") : t("Saison {n}", { n })}</span>
           <span class="meta">${tn(eps.size, "{n} épisode", "{n} épisodes")} · ${t("{a}/{b} prêts", { a: ready, b: rels.length })} · ${t("chez {who}", { who: esc(who.join(", ")) })}</span>
-          ${mine ? `<span class="pill">${t("tu l'as")}</span>` : d.can_request && n >= 0 ? `<button class="sm" data-season-req="${n}">${t("Ajouter à {app}", { app: target })}</button>` : ""}
+          ${mine ? `<span class="pill">${t("tu l'as")}</span>` : d.can_request && n >= 0 ? `<button class="sm" data-season-req="${n}">${mineIn(n).size ? t("Compléter") : t("Ajouter à {app}", { app: target })}</button>` : ""}
         </summary>
         <ul class="list">${rels.map((r) => relRow(r, "episode")).join("")}</ul>
       </details>`;
@@ -421,7 +426,11 @@ async function detail(it) {
   } else {
     body = `<ul class="list">${d.releases.map((r) => relRow(r, "movie")).join("")}</ul>`;
   }
-  const allMine = d.releases.length && d.releases.some((r) => r.mine) && !series;
+  const lacking = [...missing.values()].reduce((a, x) => a + x.size, 0), lackSeasons = [...missing.keys()].filter((n) => n >= 0);
+  const allMine = series ? owned && !lacking : d.releases.some((r) => r.mine);
+  const mainButton = allMine ? `<span class="pill">${t("déjà chez toi")}</span>`
+    : owned ? `<span class="pill">${t("déjà chez toi, en partie")}</span>${lackSeasons.length ? `<button class="primary" id="req-all">${tn(lacking, "Chercher l'épisode manquant", "Chercher les {n} épisodes manquants")}</button>` : ""}`
+    : `<button class="primary" id="req-all">${series ? t("Ajouter toute la série à {app}", { app: target }) : t("Ajouter à {app}", { app: target })}</button>`;
   const ext = (url, label, id = "") => `<a class="linkbtn" ${id} href="${esc(url)}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`;
   const path = `${series ? "tv" : "movie"}/${d.tmdb_id}`;
   const links = [
@@ -437,7 +446,7 @@ async function detail(it) {
         <h1>${esc(d.title)}${d.year ? ` <span class="muted">(${d.year})</span>` : ""}</h1>
         <p class="muted">${esc(d.overview || t("Pas de synopsis."))}</p>
         <div class="row tight" style="margin-bottom:1rem">
-          ${d.can_request ? (allMine ? `<span class="pill">${t("déjà chez toi")}</span>` : `<button class="primary" id="req-all">${series ? t("Ajouter toute la série à {app}", { app: target }) : t("Ajouter à {app}", { app: target })}</button>`)
+          ${d.can_request ? mainButton
             : `<span class="small muted">${t("Installe l'agent pour ajouter directement à {app}.", { app: target })}</span>`}
           <span class="small" id="req-msg">${d.requests.length ? reqState(d.requests[0]) : ""}</span>
         </div>
@@ -472,7 +481,7 @@ async function detail(it) {
       watch();
     } catch (e) { $("#req-msg").innerHTML = `<span class="err">${esc(e.message)}</span>`; btn.disabled = false; }
   };
-  if ($("#req-all")) $("#req-all").onclick = (e) => send(null, e.currentTarget);
+  if ($("#req-all")) $("#req-all").onclick = (e) => send(owned ? lackSeasons : null, e.currentTarget);
   app.querySelectorAll("[data-season-req]").forEach((b) => (b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); send([+b.dataset.seasonReq], b); }));
   if (d.requests.length && ["queued", "taken"].includes(d.requests[0].state)) watch();
 }

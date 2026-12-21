@@ -9,6 +9,7 @@ what cross-seed recognises. Sources, best first:
 """
 import os
 import re
+import time
 
 import requests
 
@@ -164,12 +165,7 @@ def add_series(client, tvdb_id, seasons=None, profile_id=0, root=""):
         if not wanted:
             client.post("/command", {"name": "SeriesSearch", "seriesId": series["id"]})
             return "déjà dans Sonarr : recherche lancée"
-        series = client.get(f"/series/{series['id']}")
-        for se in series.get("seasons") or []:
-            if se.get("seasonNumber") in wanted:
-                se["monitored"] = True
-        client.put(f"/series/{series['id']}", series)
-        msg = "déjà dans Sonarr"
+        return _complete_series(client, client.get(f"/series/{series['id']}"), wanted)
     eps = [e["id"] for e in client.get("/episode", seriesId=series["id"]) if e.get("seasonNumber") in wanted]
     if eps:
         client.put("/episode/monitor", {"episodeIds": eps, "monitored": True})
@@ -179,6 +175,37 @@ def add_series(client, tvdb_id, seasons=None, profile_id=0, root=""):
     if len(wanted) > 1:
         return f"{msg} : saisons {label} suivies, recherche lancée"
     return f"{msg} : saison {label} suivie, recherche lancée"
+
+
+def _complete_series(client, series, wanted):
+    """Search only the aired episodes without a file; those already there are left alone."""
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    have, lacking = set(), {}
+    for e in client.get("/episode", seriesId=series["id"]):
+        n = e.get("seasonNumber")
+        if n not in wanted:
+            continue
+        if e.get("hasFile"):
+            have.add(n)
+        elif (e.get("airDateUtc") or "") <= now:
+            lacking.setdefault(n, []).append(e["id"])
+    if not lacking:
+        return "déjà dans Sonarr, aucun épisode manquant"
+    # Suivre une saison fait suivre tous ses épisodes par Sonarr : seulement si elle est vide.
+    empty = set(lacking) - have
+    if empty:
+        for se in series.get("seasons") or []:
+            if se.get("seasonNumber") in empty:
+                se["monitored"] = True
+        client.put(f"/series/{series['id']}", series)
+    ids = [i for v in lacking.values() for i in v]
+    client.put("/episode/monitor", {"episodeIds": ids, "monitored": True})
+    for n in sorted(empty):
+        client.post("/command", {"name": "SeasonSearch", "seriesId": series["id"], "seasonNumber": n})
+    single = [i for n, v in sorted(lacking.items()) if n not in empty for i in v]
+    if single:
+        client.post("/command", {"name": "EpisodeSearch", "episodeIds": single})
+    return f"déjà dans Sonarr : recherche lancée pour les épisodes manquants ({len(ids)})"
 
 
 def _stem(path):

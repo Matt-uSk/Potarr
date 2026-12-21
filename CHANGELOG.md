@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.3.6
+- Fiche d'une série déjà chez toi : plus de bouton « Ajouter toute la série » ; s'il te manque des épisodes que tes potes ont, un bouton propose de chercher seulement ceux-là
+- Une saison que tu as dans une autre release n'est plus proposée à l'ajout
+- Agent : pour une série déjà dans Sonarr, seuls les épisodes diffusés et sans fichier sont suivis et recherchés ; ceux que tu as ne sont plus touchés
+
 ## v0.3.5
 - Fiches : liens vers la bande-annonce (YouTube, dans la langue des fiches, sinon en anglais), vers TMDB et vers le Seerr du membre
 - Agent : l'adresse de Seerr peut être renseignée seule, pour le lien, sans faire passer les ajouts par lui

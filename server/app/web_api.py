@@ -218,7 +218,7 @@ def title():
             ORDER BY i.season, i.episodes, i.resolution DESC""",
         (kind, val),
     ).fetchall()
-    releases = {}
+    releases, my_episodes = {}, {}
     for r in rows:
         key = r["info_hash"] or f"pending:{r['user_id']}:{r['release_name']}|{r['size']}"
         eps = json.loads(r["episodes"] or "[]")
@@ -240,6 +240,8 @@ def title():
             rel["holders"].append(r["username"])
         if r["user_id"] == request.user["id"]:
             rel["mine"] = True
+            if kind == "episode":  # un pack peut n'être détenu qu'en partie : on compte par épisode
+                my_episodes.setdefault(str(-1 if r["season"] is None else r["season"]), set()).update(eps)
     m = _meta_lookup(conn).get(tmdb.meta_key(kind, tmdb_id, tvdb_id)) or {}
     first = rows[0] if rows else {}
     mine_req = conn.execute(
@@ -250,7 +252,7 @@ def title():
         year=m.get("year") or (first["year"] if rows else None), overview=m.get("overview"),
         poster=f"/posters/{m['poster']}" if m.get("poster") else None,
         kind=kind, tmdb_id=tmdb_id or m.get("tmdb_id"), tvdb_id=tvdb_id or (first["tvdb_id"] if rows else None),
-        releases=list(releases.values()),
+        releases=list(releases.values()), my_episodes={k: sorted(v) for k, v in my_episodes.items()},
         can_request=bool(request.user["agent_token_hash"]),
         seerr_url=request.user["seerr_url"] or None,
         requests=[{"id": r["id"], "seasons": json.loads(r["seasons"]) if r["seasons"] else None,

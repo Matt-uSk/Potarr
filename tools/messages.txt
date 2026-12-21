@@ -55,6 +55,8 @@ déjà dans Radarr : recherche lancée
 déjà dans Radarr, fichier présent
 ajoutée à Sonarr ({a}), recherche lancée
 ajoutée à Sonarr ({a})
+déjà dans Sonarr : recherche lancée pour les épisodes manquants ({a})
+déjà dans Sonarr, aucun épisode manquant
 déjà dans Sonarr : recherche lancée
 déjà dans Sonarr
 {a} : saison {b} suivie, recherche lancée

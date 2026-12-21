@@ -264,5 +264,7 @@
   "injoignable": "unreachable",
   "Seerr (facultatif)": "Seerr (optional)",
   "L'adresse seule suffit pour avoir un lien « Seerr » sur chaque fiche du serveur.": "The address alone is enough to get a “Seerr” link on every details page of the server.",
-  "Faire passer les ajouts par Seerr (Overseerr / Jellyseerr)": "Send additions through Seerr (Overseerr / Jellyseerr)"
+  "Faire passer les ajouts par Seerr (Overseerr / Jellyseerr)": "Send additions through Seerr (Overseerr / Jellyseerr)",
+  "déjà dans Sonarr, aucun épisode manquant": "already in Sonarr, no missing episode",
+  "déjà dans Sonarr : recherche lancée pour les épisodes manquants ({a})": "already in Sonarr: searching for the missing episodes ({a})"
 }

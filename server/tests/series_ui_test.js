@@ -1,0 +1,32 @@
+// Boutons d'ajout d'une série selon ce que le membre possède déjà (serveur neuf).
+const fs = require("fs"), path = require("path"); const { JSDOM } = require("jsdom");
+const B = process.env.BASE || "http://127.0.0.1:7676", root = path.join(__dirname, "..", "static");
+const read = (f) => fs.readFileSync(path.join(root, f), "utf8"), tick = (ms) => new Promise((r) => setTimeout(r, ms));
+let n = 0; const ok = (c, l) => { if (!c) { console.log("ÉCHEC :", l); process.exit(1); } n++; console.log("  ✓", l); };
+const J = { "Content-Type": "application/json" };
+const post = async (p, b, h = {}) => { const r = await fetch(B + p, { method: "POST", headers: { ...J, ...h }, body: JSON.stringify(b) }); return { r, d: await r.json(), c: (r.headers.get("set-cookie") || "").split(";")[0] }; };
+const svc = { qbittorrent: true, sonarr: true };
+const ep = (tv, title, s, e, grp) => ({ id: `${tv}-${s}-${e}`, kind: "episode", title, tvdb_id: tv, season: s, episodes: [e], release_name: `${title}.S0${s}E0${e}-${grp}`, size: 1000 + e });
+const season = (tv, title, s, eps, grp) => eps.map((e) => ep(tv, title, s, e, grp));
+(async () => {
+  const adm = await post("/api/setup", { username: "matt", password: "motdepasse-matt", public_url: B });
+  const code = (await post("/api/admin/invites", {}, { Cookie: adm.c })).d.code;
+  const me = (await post("/api/agent/register", { username: "matt", password: "motdepasse-matt", services: svc })).d.agent_token;
+  const bob = (await post("/api/agent/register", { invite: code, username: "bob", password: "motdepasse-bob", services: svc })).d.agent_token;
+  const push = (tok, items) => post("/api/agent/catalog", { items }, { Authorization: "Bearer " + tok });
+  await push(me, [...season(1, "Complete", 1, [1, 2], "AAA"), ...season(2, "Partielle", 1, [1, 2], "AAA"), ...season(4, "Seule", 1, [1], "AAA")]);
+  await push(bob, [...season(1, "Complete", 1, [1, 2], "BBB"), ...season(2, "Partielle", 1, [1, 2, 3], "BBB"), ...season(2, "Partielle", 2, [1, 2], "BBB"), ...season(3, "Nouvelle", 1, [1], "BBB")]);
+  const dom = new JSDOM(read("index.html"), { runScripts: "outside-only", url: B + "/" }), w = dom.window, $ = (s) => w.document.querySelector(s), all = (s) => [...w.document.querySelectorAll(s)], errs = [], sent = [];
+  w.addEventListener("error", (e) => errs.push(e.message)); w.localStorage.setItem("potarr.lang", "fr");
+  w.fetch = async (p, o = {}) => { if (p === "/api/requests") sent.push(JSON.parse(o.body)); const r = await fetch(B + p, { ...o, headers: { ...(o.headers || {}), Cookie: adm.c } }); const t = await r.text(); return { ok: r.ok, status: r.status, json: async () => JSON.parse(t || "{}") }; };
+  w.eval(read("app.js")); await tick(900);
+  const open = async (title) => { $('[data-view="catalog"]').click(); await tick(500); all("#grid .tile").find((x) => x.textContent.includes(title)).click(); await tick(500); };
+  const seasonBtn = () => all("details.season").map((x) => x.querySelector("[data-season-req]")?.textContent || "—");
+  await open("Seule"); ok(!$("#req-all") && $(".detail").textContent.includes("déjà chez toi") && seasonBtn()[0] === "—", "série que je suis seul à avoir : aucun bouton");
+  await open("Complete"); ok(!$("#req-all") && seasonBtn()[0] === "—", "même saison chez un pote dans une autre release : aucun bouton");
+  await open("Partielle"); ok($("#req-all").textContent === "Chercher les 3 épisodes manquants" && seasonBtn().join() === "Compléter,Ajouter à Sonarr", "en partie chez moi : 3 manquants, « Compléter » S1, « Ajouter » S2");
+  $("#req-all").click(); await tick(400); ok(JSON.stringify(sent.at(-1).seasons) === "[1,2]", "demande limitée aux saisons incomplètes");
+  await open("Nouvelle"); ok($("#req-all").textContent === "Ajouter toute la série à Sonarr", "série que je n'ai pas : ajout complet proposé");
+  $("#req-all").click(); await tick(400); ok(sent.at(-1).seasons === null, "demande pour toute la série");
+  ok(!errs.length, "aucune erreur JavaScript"); console.log(`\n${n} vérifications passées`); process.exit(0);
+})();
