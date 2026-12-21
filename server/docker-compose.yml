@@ -1,0 +1,21 @@
+# potarr — serveur. Un seul pour tout le groupe.
+services:
+  potarr-server:
+    image: ghcr.io/matt-usk/potarr-server:latest
+    container_name: potarr-server
+    restart: unless-stopped
+    ports:
+      # Même port des deux côtés. Pour en changer, modifie SEULEMENT le nombre de gauche.
+      - "7676:7676"
+    environment:
+      - TZ=Europe/Zurich
+      # Facultatif : une clé fixe. Sinon elle est générée une fois dans config/.secret.
+      # - SECRET_KEY=
+      # 1 seulement derrière un reverse proxy (NPM…), sinon 0 : un client
+      # pourrait usurper son IP auprès du tracker.
+      - TRUSTED_PROXIES=0
+      # 1 = cookies de session en HTTPS uniquement. Laisse 0 tant que tu
+      # ouvres aussi l'interface en http:// sur le réseau local.
+      - COOKIE_SECURE=0
+    volumes:
+      - ./config:/config

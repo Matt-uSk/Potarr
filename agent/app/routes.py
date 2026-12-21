@@ -1,0 +1,353 @@
+"""Agent web UI API: onboarding (locked once done), login, dashboard, settings."""
+import os
+import re
+import time
+from functools import wraps
+
+from flask import Blueprint, current_app, jsonify, request, send_from_directory, session
+from werkzeug.security import check_password_hash, generate_password_hash
+
+from . import arr
+from .config import Settings
+from .qbit import SHARE_ACTION_DELETE_FILES, Qbit, QbitError
+from .seerr import Seerr, SeerrError
+from .server import Server, ServerError
+
+bp = Blueprint("agent_ui", __name__)
+URL_RE = re.compile(r"^https?://[^\s/]+")
+MIN_WEBAPI = (2, 8, 14)  # export de torrent : qBittorrent 4.5+
+
+
+def _configured():
+    return current_app.settings.get()["configured"]
+
+
+def locked_after_setup(fn):
+    @wraps(fn)
+    def wrapper(*a, **kw):
+        if _configured():
+            return jsonify(ok=False, error="L'agent est déjà configuré"), 403
+        return fn(*a, **kw)
+    return wrapper
+
+
+def login_required(fn):
+    @wraps(fn)
+    def wrapper(*a, **kw):
+        if not _configured():
+            return jsonify(error="Configuration requise", setup=True), 401
+        if not session.get("ok"):
+            return jsonify(error="Non authentifié"), 401
+        return fn(*a, **kw)
+    return wrapper
+
+
+def _api_tuple(v):
+    try:
+        return tuple(int(x) for x in v.split(".")[:3])
+    except ValueError:
+        return (0,)
+
+
+# ---------------------------------------------------------------- pages
+@bp.get("/")
+def index():
+    return send_from_directory(current_app.static_folder, "index.html")
+
+
+@bp.get("/api/state")
+def state():
+    return jsonify(configured=_configured(), authenticated=bool(session.get("ok")), version=current_app.version)
+
+
+# ------------------------------------------------------------ onboarding
+def _test_arr(data):
+    url = (data.get("url") or "").strip().rstrip("/")
+    if not URL_RE.match(url):
+        raise arr.ArrError("l'URL doit commencer par http:// ou https://")
+    c = arr.ArrClient(url, (data.get("api_key") or "").strip(), timeout=15)
+    st = c.status()
+    return c, st, c.root_folders()
+
+
+@bp.post("/api/setup/arr")
+@locked_after_setup
+def setup_arr():
+    try:
+        _, st, roots = _test_arr(request.get_json(silent=True) or {})
+    except arr.ArrError as exc:
+        return jsonify(ok=False, error=str(exc))
+    return jsonify(ok=True, app=st["app"], version=st["version"], root_folders=roots)
+
+
+def _test_qbit(data):
+    q = Qbit((data.get("url") or "").strip(), (data.get("username") or "").strip(),
+             data.get("password") or "", (data.get("api_key") or "").strip(), timeout=15)
+    app_v, api_v = q.version()
+    if _api_tuple(api_v) < MIN_WEBAPI:
+        raise QbitError(f"qBittorrent {app_v} est trop ancien : il faut la version 4.5 ou plus")
+    prefs = q.preferences()
+    warn = None
+    if prefs.get("max_ratio_act") == SHARE_ACTION_DELETE_FILES or prefs.get("max_ratio_action") == SHARE_ACTION_DELETE_FILES:
+        warn = ("qBittorrent est réglé pour supprimer torrent ET fichiers quand une limite de partage est atteinte. "
+                "potarr fixe des limites illimitées sur ses propres torrents, mais vérifie ce réglage.")
+    return app_v, api_v, warn
+
+
+@bp.post("/api/setup/qbit")
+@locked_after_setup
+def setup_qbit():
+    try:
+        app_v, api_v, warn = _test_qbit(request.get_json(silent=True) or {})
+    except QbitError as exc:
+        return jsonify(ok=False, error=str(exc))
+    return jsonify(ok=True, version=app_v, webapi=api_v, warning=warn)
+
+
+@bp.post("/api/setup/paths")
+@locked_after_setup
+def setup_paths():
+    """Read one real file per selected root, as the agent sees it."""
+    data = request.get_json(silent=True) or {}
+    results = []
+    for service in ("radarr", "sonarr"):
+        svc = data.get(service) or {}
+        if not svc.get("enabled"):
+            continue
+        roots = [r.rstrip("/") for r in svc.get("root_folders") or []]
+        try:
+            c = arr.ArrClient(svc.get("url"), svc.get("api_key"), timeout=30)
+            sample = arr.first_file_per_root(service, c, roots)
+        except arr.ArrError as exc:
+            results.append({"root": service, "state": "error", "detail": str(exc)})
+            continue
+        for root in roots:
+            path = sample.get(root)
+            if not path:
+                results.append({"root": root, "state": "empty", "detail": "aucun fichier connu dans ce dossier"})
+                continue
+            try:
+                with open(path, "rb") as fh:
+                    fh.read(4096)
+                results.append({"root": root, "state": "ok", "detail": path})
+            except OSError:
+                results.append({"root": root, "state": "missing",
+                                "detail": f"{path} illisible ici — monte le volume au même chemin que dans {service.title()}"})
+    return jsonify(ok=all(r["state"] in ("ok", "empty") for r in results), results=results)
+
+
+@bp.post("/api/setup/server")
+@locked_after_setup
+def setup_server():
+    data = request.get_json(silent=True) or {}
+    url = (data.get("url") or "").strip().rstrip("/")
+    if not URL_RE.match(url):
+        return jsonify(ok=False, error="l'adresse doit commencer par http:// ou https://")
+    try:
+        srv = Server(url, timeout=15)
+        hello = srv.hello()
+        if not hello.get("configured"):
+            return jsonify(ok=False, error="ce serveur potarr n'est pas encore configuré")
+        if data.get("invite"):
+            chk = srv.invite_check(data["invite"].strip())
+            if not chk.get("ok"):
+                return jsonify(ok=False, error=chk.get("error") or "code refusé")
+    except ServerError as exc:
+        return jsonify(ok=False, error=str(exc))
+    return jsonify(ok=True, name=hello.get("name"), version=hello.get("version"))
+
+
+@bp.post("/api/setup/finish")
+@locked_after_setup
+def setup_finish():
+    """Everything is re-tested here; the account is only created at the very end."""
+    d = request.get_json(silent=True) or {}
+    services = {}
+    cfg = {}
+    for name in ("radarr", "sonarr"):
+        svc = d.get(name) or {}
+        if svc.get("enabled"):
+            try:
+                _, _, roots = _test_arr(svc)
+            except arr.ArrError as exc:
+                return jsonify(ok=False, error=f"{name.title()} : {exc}"), 400
+            chosen = [r.rstrip("/") for r in svc.get("root_folders") or []]
+            known = {r["path"] for r in roots}
+            if not chosen or not set(chosen) <= known:
+                return jsonify(ok=False, error=f"{name.title()} : choisis au moins un dossier à partager"), 400
+            cfg[name] = {"enabled": True, "url": svc["url"].strip().rstrip("/"),
+                         "api_key": svc["api_key"].strip(), "root_folders": chosen}
+            services[name] = True
+        else:
+            cfg[name] = {"enabled": False, "url": "", "api_key": "", "root_folders": []}
+    if not services:
+        return jsonify(ok=False, error="Il faut au moins Radarr ou Sonarr"), 400
+    q = d.get("qbit") or {}
+    try:
+        _test_qbit(q)
+    except QbitError as exc:
+        return jsonify(ok=False, error=f"qBittorrent : {exc}"), 400
+    services["qbittorrent"] = True
+
+    srv = d.get("server") or {}
+    account = d.get("account") or {}
+    url = (srv.get("url") or "").strip().rstrip("/")
+    try:
+        reg = Server(url, timeout=30).register(
+            invite=(srv.get("invite") or "").strip(), username=(account.get("username") or "").strip(),
+            password=account.get("password") or "", services=services,
+            agent_name=(account.get("agent_name") or "").strip() or None, agent_version=current_app.version,
+        )
+    except ServerError as exc:
+        return jsonify(ok=False, error=str(exc)), 400
+
+    current_app.settings.update({
+        "configured": True,
+        "ui": {"username": reg["username"], "password_hash": generate_password_hash(account["password"])},
+        "radarr": cfg["radarr"], "sonarr": cfg["sonarr"],
+        "qbit": {"url": q.get("url", "").strip().rstrip("/"), "username": (q.get("username") or "").strip(),
+                 "password": q.get("password") or "", "api_key": (q.get("api_key") or "").strip()},
+        "server": {"url": url, "username": reg["username"], "agent_token": reg["agent_token"],
+                   "torznab_url": reg["torznab"]["url"], "torznab_key": reg["torznab"]["api_key"]},
+        "paths": {"mappings": [m for m in d.get("mappings") or [] if m.get("from") and m.get("to")]},
+        "agent_url": _clean_url(d.get("agent_url")),
+    })
+    session.clear()
+    session["ok"] = True
+    current_app.agent.start()
+    return jsonify(ok=True, torznab=reg["torznab"])
+
+
+def _clean_url(v):
+    v = str(v or "").strip().rstrip("/")
+    return v if URL_RE.match(v) else ""
+
+
+# ---------------------------------------------------------------- session
+@bp.post("/api/login")
+def login():
+    if not _configured():
+        return jsonify(error="Configuration requise", setup=True), 401
+    d = request.get_json(silent=True) or {}
+    ui = current_app.settings.get()["ui"]
+    time.sleep(0.4)
+    if d.get("username", "").strip().lower() != ui["username"].lower() or \
+            not check_password_hash(ui["password_hash"], d.get("password") or ""):
+        return jsonify(error="Identifiants incorrects"), 401
+    session.clear()
+    session["ok"] = True
+    return jsonify(ok=True)
+
+
+@bp.post("/api/logout")
+def logout():
+    session.clear()
+    return jsonify(ok=True)
+
+
+# -------------------------------------------------------------- dashboard
+@bp.get("/api/status")
+@login_required
+def status():
+    a = current_app.agent
+    c = current_app.settings.get()
+    st = a.status
+    return jsonify(
+        version=current_app.version, username=c["server"]["username"],
+        server={"url": c["server"]["url"], "ok": st["server"], "error": st["server_error"]},
+        torznab={"url": c["server"]["torznab_url"], "api_key": c["server"]["torznab_key"]},
+        services=st["services"], last_sync=st["last_sync"], sync_error=st["sync_error"],
+        counts=st["counts"], prepare=st["prepare"], seeding=st["seeding"], index=st["index"],
+        hashing=c["hashing"], agent_url=c.get("agent_url") or "", jobs=list(st["jobs"]), errors=list(st["errors"]),
+    )
+
+
+@bp.post("/api/sync")
+@login_required
+def sync_now():
+    current_app.agent.sync_now.set()
+    return jsonify(ok=True)
+
+
+@bp.get("/api/settings")
+@login_required
+def get_settings():
+    v = current_app.settings.public()
+    return jsonify(settings={k: v[k] for k in ("radarr", "sonarr", "qbit", "paths", "seeding", "hashing", "sync_minutes",
+                                               "adding", "seerr", "agent_url")})
+
+
+@bp.get("/api/arr-options")
+@login_required
+def arr_options():
+    """Quality profiles and root folders, for « Ajouter à mon Radarr/Sonarr »."""
+    c = current_app.settings.get()
+    out = {}
+    for name in ("radarr", "sonarr"):
+        if not c[name]["enabled"]:
+            continue
+        try:
+            client = arr.ArrClient(c[name]["url"], c[name]["api_key"], timeout=15)
+            out[name] = {"profiles": arr.profiles(client), "roots": [r["path"] for r in client.root_folders()]}
+        except arr.ArrError as exc:
+            out[name] = {"error": str(exc)}
+    return jsonify(out)
+
+
+@bp.post("/api/seerr/test")
+@login_required
+def seerr_test():
+    d = request.get_json(silent=True) or {}
+    stored = current_app.settings.get()["seerr"]
+    key = stored["api_key"] if Settings.masked(d.get("api_key")) or not d.get("api_key") else d["api_key"].strip()
+    try:
+        client = Seerr((d.get("url") or "").strip(), key, timeout=15)
+        info = client.status()
+        client.check_key()
+    except SeerrError as exc:
+        return jsonify(ok=False, error=str(exc))
+    return jsonify(ok=True, version=info["version"])
+
+
+@bp.post("/api/settings")
+@login_required
+def save_settings():
+    d = request.get_json(silent=True) or {}
+    patch = {}
+    if "seeding" in d:
+        patch["seeding"] = {"idle_days": max(1, min(90, int(d["seeding"].get("idle_days") or 7)))}
+    if "hashing" in d:
+        patch["hashing"] = {"enabled": bool(d["hashing"].get("enabled", True)),
+                            "max_mbps": max(0, min(2000, int(d["hashing"].get("max_mbps") or 0)))}
+    if "sync_minutes" in d:
+        patch["sync_minutes"] = max(5, min(1440, int(d["sync_minutes"] or 30)))
+    if "adding" in d:
+        a = d["adding"] or {}
+        cur = current_app.settings.get()["adding"]
+        patch["adding"] = {}
+        for k in ("radarr_profile", "sonarr_profile"):
+            if k in a:
+                patch["adding"][k] = int(a[k] or 0)
+        for k in ("radarr_root", "sonarr_root"):
+            if k in a:
+                patch["adding"][k] = str(a[k] or "")
+        if "via_seerr" in a:
+            patch["adding"]["via_seerr"] = bool(a["via_seerr"])
+        via = patch["adding"].get("via_seerr", cur.get("via_seerr"))
+    if "seerr" in d:
+        sv = d["seerr"] or {}
+        patch["seerr"] = {"url": _clean_url(sv.get("url"))}
+        if not Settings.masked(sv.get("api_key")):
+            patch["seerr"]["api_key"] = str(sv.get("api_key") or "").strip()
+        if "adding" in d and via and not patch["seerr"]["url"]:
+            return jsonify(error="Indique l'adresse de Seerr pour passer par lui"), 400
+    if "agent_url" in d:
+        patch["agent_url"] = _clean_url(d["agent_url"])
+    if "paths" in d:
+        patch["paths"] = {"mappings": [
+            {"from": m["from"].rstrip("/"), "to": m["to"].rstrip("/")}
+            for m in d["paths"].get("mappings") or [] if m.get("from") and m.get("to")]}
+    current_app.settings.update(patch)
+    if set(patch) - {"agent_url", "adding", "seerr"}:
+        current_app.agent.sync_now.set()
+    return jsonify(ok=True)

@@ -1,0 +1,17 @@
+# potarr — agent. À installer chez chaque membre, à côté de Radarr/Sonarr/qBittorrent.
+# Synology : crée un dossier « config » vide à côté de ce fichier avant de lancer.
+services:
+  potarr-agent:
+    image: ghcr.io/matt-usk/potarr-agent:latest
+    container_name: potarr-agent
+    restart: unless-stopped
+    ports:
+      # Même port des deux côtés. Pour en changer, modifie SEULEMENT le nombre de gauche.
+      - "7677:7677"
+    environment:
+      - TZ=Europe/Zurich
+    volumes:
+      - ./config:/config
+      # Tes médias, AU MÊME CHEMIN que dans Radarr, Sonarr et qBittorrent.
+      # Recopie la ligne de ton Radarr et ajoute :ro (lecture seule).
+      - /volume1/data:/data:ro

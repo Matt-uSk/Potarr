@@ -1,0 +1,285 @@
+"""Radarr / Sonarr: clients and catalogue building.
+
+The release name published for each file is the one the file had BEFORE
+Radarr/Sonarr renamed it — that is what other members' *arr will parse, and
+what cross-seed recognises. Sources, best first:
+  movies   : history import sourceTitle → sceneName → original file name → file name
+  episodes : sceneName → original file name → sourceTitle (only if it names
+             this very episode, never a season pack) → file name
+"""
+import os
+import re
+
+import requests
+
+MEDIA_EXT = {".mkv", ".mp4", ".avi", ".m4v", ".ts", ".m2ts", ".mov", ".wmv", ".webm", ".iso"}
+HEX40 = re.compile(r"^[0-9a-fA-F]{40}$")
+EP_RE = re.compile(r"S(\d{1,3})E(\d{1,4})", re.I)
+HISTORY_PAGES = 60
+
+
+class ArrError(Exception):
+    pass
+
+
+class ArrClient:
+    def __init__(self, url, api_key, timeout=30):
+        self.url = (url or "").rstrip("/")
+        self.s = requests.Session()
+        self.s.headers.update({"X-Api-Key": api_key or "", "Accept": "application/json"})
+        self.timeout = timeout
+
+    def get(self, path, **params):
+        return self.call("GET", path, params=params)
+
+    def post(self, path, body):
+        return self.call("POST", path, json=body)
+
+    def put(self, path, body):
+        return self.call("PUT", path, json=body)
+
+    def call(self, method, path, **kw):
+        if not self.url:
+            raise ArrError("URL manquante")
+        try:
+            r = self.s.request(method, f"{self.url}/api/v3{path}", timeout=self.timeout, **kw)
+        except requests.exceptions.ConnectionError as exc:
+            raise ArrError("connexion impossible (URL ou réseau)") from exc
+        except requests.exceptions.Timeout as exc:
+            raise ArrError("délai dépassé") from exc
+        if r.status_code == 401:
+            raise ArrError("clé API refusée")
+        if r.status_code >= 400:
+            raise ArrError(_arr_error(r))
+        if not r.content:
+            return None
+        try:
+            return r.json()
+        except ValueError as exc:
+            raise ArrError("réponse non JSON (mauvaise URL ?)") from exc
+
+    def status(self):
+        d = self.get("/system/status")
+        return {"app": d.get("appName", "?"), "version": d.get("version", "?")}
+
+    def root_folders(self):
+        return [{"path": rf["path"].rstrip("/"), "free": rf.get("freeSpace")} for rf in self.get("/rootfolder")]
+
+    def imports(self):
+        """Latest download-import record per media id, and per imported path."""
+        by_id, by_path, page = {}, {}, 1
+        while page <= HISTORY_PAGES:
+            d = self.get("/history", page=page, pageSize=1000, sortKey="date",
+                         sortDirection="descending", eventType=3)
+            records = d.get("records", []) if isinstance(d, dict) else []
+            for rec in records:
+                if rec.get("eventType") not in ("downloadFolderImported", 3):
+                    continue
+                key = rec.get("movieId") or rec.get("episodeId")
+                if key and key not in by_id:
+                    by_id[key] = rec
+                path = (rec.get("data") or {}).get("importedPath")
+                if path and path not in by_path:
+                    by_path[path] = rec
+            if not records or page * 1000 >= int(d.get("totalRecords", 0) or 0):
+                break
+            page += 1
+        return by_id, by_path
+
+
+def _arr_error(r):
+    """Radarr/Sonarr explain refusals as [{"errorMessage": ...}] or {"message": ...}."""
+    try:
+        d = r.json()
+    except ValueError:
+        return f"HTTP {r.status_code}"
+    if isinstance(d, list) and d and isinstance(d[0], dict):
+        return d[0].get("errorMessage") or f"HTTP {r.status_code}"
+    if isinstance(d, dict):
+        return d.get("message") or d.get("error") or f"HTTP {r.status_code}"
+    return f"HTTP {r.status_code}"
+
+
+def profiles(client):
+    return [{"id": p["id"], "name": p["name"]} for p in client.get("/qualityprofile")]
+
+
+def _pick(client, profile_id, root):
+    profs = profiles(client)
+    if not profs:
+        raise ArrError("aucun profil de qualité")
+    pid = profile_id if any(p["id"] == profile_id for p in profs) else profs[0]["id"]
+    roots = [r["path"] for r in client.root_folders()]
+    if not roots:
+        raise ArrError("aucun dossier racine")
+    path = root if root in roots else roots[0]
+    return pid, path
+
+
+def add_movie(client, tmdb_id, profile_id=0, root=""):
+    """Add a film to Radarr and search it, or search it if it is already there."""
+    found = client.get("/movie/lookup/tmdb", tmdbId=int(tmdb_id))
+    movie = found[0] if isinstance(found, list) else found
+    if not movie:
+        raise ArrError("film introuvable dans Radarr")
+    if movie.get("id"):
+        if movie.get("hasFile"):
+            return "déjà dans Radarr, fichier présent"
+        client.post("/command", {"name": "MoviesSearch", "movieIds": [movie["id"]]})
+        return "déjà dans Radarr : recherche lancée"
+    pid, path = _pick(client, profile_id, root)
+    movie.update(qualityProfileId=pid, rootFolderPath=path, monitored=True,
+                 minimumAvailability=movie.get("minimumAvailability") or "released",
+                 addOptions={"searchForMovie": True})
+    client.post("/movie", movie)
+    return f"ajouté à Radarr ({path}), recherche lancée"
+
+
+def add_series(client, tvdb_id, seasons=None, profile_id=0, root=""):
+    """Add a series to Sonarr (all of it, or some seasons) and search what was asked."""
+    found = client.get("/series/lookup", term=f"tvdb:{int(tvdb_id)}")
+    if not found:
+        raise ArrError("série introuvable dans Sonarr")
+    series = found[0]
+    wanted = set(seasons or [])
+    if not series.get("id"):
+        pid, path = _pick(client, profile_id, root)
+        series.update(qualityProfileId=pid, rootFolderPath=path, monitored=True, seasonFolder=True)
+        try:  # Sonarr v3 exige un profil de langue, v4 n'en a plus
+            langs = client.get("/languageprofile")
+            if langs:
+                series["languageProfileId"] = langs[0]["id"]
+        except ArrError:
+            pass
+        if not wanted:
+            series["addOptions"] = {"monitor": "all", "searchForMissingEpisodes": True}
+            client.post("/series", series)
+            return f"ajoutée à Sonarr ({path}), recherche lancée"
+        for se in series.get("seasons") or []:
+            se["monitored"] = se.get("seasonNumber") in wanted
+        series["addOptions"] = {"monitor": "none", "searchForMissingEpisodes": False}
+        series = client.post("/series", series)
+        msg = f"ajoutée à Sonarr ({path})"
+    else:
+        if not wanted:
+            client.post("/command", {"name": "SeriesSearch", "seriesId": series["id"]})
+            return "déjà dans Sonarr : recherche lancée"
+        series = client.get(f"/series/{series['id']}")
+        for se in series.get("seasons") or []:
+            if se.get("seasonNumber") in wanted:
+                se["monitored"] = True
+        client.put(f"/series/{series['id']}", series)
+        msg = "déjà dans Sonarr"
+    eps = [e["id"] for e in client.get("/episode", seriesId=series["id"]) if e.get("seasonNumber") in wanted]
+    if eps:
+        client.put("/episode/monitor", {"episodeIds": eps, "monitored": True})
+    for n in sorted(wanted):
+        client.post("/command", {"name": "SeasonSearch", "seriesId": series["id"], "seasonNumber": n})
+    label = ", ".join(str(n) for n in sorted(wanted))
+    return f"{msg} : saison{'s' if len(wanted) > 1 else ''} {label} suivie{'s' if len(wanted) > 1 else ''}, recherche lancée"
+
+
+def _stem(path):
+    base = os.path.basename(path or "")
+    root, ext = os.path.splitext(base)
+    return root if ext.lower() in MEDIA_EXT else base
+
+
+def _hash(rec):
+    h = (rec or {}).get("downloadId") or ""
+    return h.lower() if HEX40.match(h) else None
+
+
+def _under(path, roots):
+    p = os.path.normpath(path or "")
+    return any(p == os.path.normpath(r) or p.startswith(os.path.normpath(r) + os.sep) for r in roots)
+
+
+def _quality(f):
+    q = (f.get("quality") or {}).get("quality") or {}
+    return {"name": q.get("name", ""), "resolution": q.get("resolution") or 0}
+
+
+def _langs(f):
+    return [l.get("name") for l in (f.get("languages") or []) if l.get("name")]
+
+
+def movies(client, roots):
+    by_id, by_path = client.imports()
+    out = []
+    for m in client.get("/movie"):
+        f = m.get("movieFile")
+        if not f or not m.get("hasFile") or not _under(m.get("rootFolderPath"), roots):
+            continue
+        rec = by_path.get(f.get("path")) or by_id.get(m.get("id"))
+        release = ((rec or {}).get("sourceTitle") or f.get("sceneName")
+                   or _stem((rec or {}).get("data", {}).get("droppedPath")) or _stem(f.get("path")))
+        out.append({
+            "id": f"radarr-{f['id']}", "kind": "movie", "title": m.get("title"), "year": m.get("year"),
+            "tmdb_id": m.get("tmdbId"), "imdb_id": m.get("imdbId"),
+            "release_name": release, "size": f.get("size", 0), "quality": _quality(f),
+            "languages": _langs(f), "source_hash": _hash(rec), "added": f.get("dateAdded"),
+            "_path": f.get("path"),
+        })
+    return out
+
+
+def _names_episode(title, season, episodes):
+    m = EP_RE.search(title or "")
+    return bool(m) and int(m.group(1)) == season and int(m.group(2)) in episodes
+
+
+def episodes(client, roots):
+    by_id, by_path = client.imports()
+    out = []
+    for s in client.get("/series"):
+        if not _under(s.get("rootFolderPath"), roots):
+            continue
+        if not (s.get("statistics") or {}).get("episodeFileCount"):
+            continue
+        eps_by_file = {}
+        for ep in client.get("/episode", seriesId=s["id"]):
+            if ep.get("episodeFileId"):
+                eps_by_file.setdefault(ep["episodeFileId"], []).append(ep)
+        for f in client.get("/episodefile", seriesId=s["id"]):
+            eps = sorted(eps_by_file.get(f["id"], []), key=lambda e: e.get("episodeNumber") or 0)
+            numbers = [e.get("episodeNumber") for e in eps if e.get("episodeNumber") is not None]
+            season = f.get("seasonNumber")
+            rec = by_path.get(f.get("path")) or next((by_id[e["id"]] for e in eps if e["id"] in by_id), None)
+            src_title = (rec or {}).get("sourceTitle")
+            release = (f.get("sceneName")
+                       or _stem((rec or {}).get("data", {}).get("droppedPath"))
+                       or (src_title if _names_episode(src_title, season, numbers) else None)
+                       or _stem(f.get("path")))
+            # Le hash d'origine ne sert que si le torrent ne contenait que cet épisode ;
+            # pour un pack de saison, l'agent le verra à la taille et hachera le fichier seul.
+            out.append({
+                "id": f"sonarr-{f['id']}", "kind": "episode", "title": s.get("title"), "year": s.get("year"),
+                "tvdb_id": s.get("tvdbId"), "tmdb_id": s.get("tmdbId"), "imdb_id": s.get("imdbId"),
+                "season": season, "episodes": numbers,
+                "release_name": release, "size": f.get("size", 0), "quality": _quality(f),
+                "languages": _langs(f), "source_hash": _hash(rec), "added": f.get("dateAdded"),
+                "_path": f.get("path"),
+            })
+    return out
+
+
+def first_file_per_root(service, client, roots):
+    """One real file per selected root folder, to check the agent can read it."""
+    found = {}
+    if service == "radarr":
+        for m in client.get("/movie"):
+            f = m.get("movieFile")
+            root = (m.get("rootFolderPath") or "").rstrip("/")
+            if f and root in roots and root not in found:
+                found[root] = f.get("path")
+    else:
+        for s in client.get("/series"):
+            root = (s.get("rootFolderPath") or "").rstrip("/")
+            if root in roots and root not in found and (s.get("statistics") or {}).get("episodeFileCount"):
+                files = client.get("/episodefile", seriesId=s["id"])
+                if files:
+                    found[root] = files[0].get("path")
+            if len(found) == len(roots):
+                break
+    return found

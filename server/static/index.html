@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>potarr</title>
+<link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
+<script>try { var t = localStorage.getItem("potarr.theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/"><img src="/static/logo.svg" alt="" width="30" height="30"><span>pot<b>arr</b></span><span class="ver" id="ver"></span></a>
+  <div class="top-right">
+  <nav id="nav" class="nav" hidden>
+    <button data-view="catalog">Catalogue</button>
+    <button data-view="account">Mon compte</button>
+    <button data-view="admin" id="nav-admin" hidden>Administration</button>
+    <a id="nav-agent" class="navlink" target="_blank" rel="noopener" hidden>Mon agent ↗</a>
+    <button id="logout" class="ghost">Déconnexion</button>
+  </nav>
+  <select id="theme" class="theme" aria-label="Thème">
+    <option value="">Thème auto</option><option value="light">Clair</option><option value="dark">Sombre</option><option value="black">Noir OLED</option>
+  </select>
+  </div>
+</header>
+<main id="app" class="wrap"><p class="muted">Chargement…</p></main>
+<script src="/static/app.js"></script>
+</body>
+</html>

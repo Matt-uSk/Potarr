@@ -1,0 +1,473 @@
+"""API behind the web interface: first-run setup, login, catalogue, account, admin."""
+import ipaddress
+import json
+import os
+import re
+import time
+
+from flask import Blueprint, current_app, jsonify, request, send_from_directory, session
+from werkzeug.security import check_password_hash, generate_password_hash
+
+from . import db, security, tmdb
+
+bp = Blueprint("web", __name__)
+
+URL_RE = re.compile(r"^https?://[^\s/]+(:\d+)?(/[^\s]*)?$")
+
+
+# ---------------------------------------------------------------- pages
+@bp.get("/")
+def index():
+    return send_from_directory(current_app.static_folder, "index.html")
+
+
+@bp.get("/posters/<path:name>")
+def poster(name):
+    if not re.fullmatch(r"(movie|tv)-\d+\.jpg", name):
+        return "", 404
+    # nom stable par titre : le navigateur peut le garder longtemps
+    return send_from_directory(tmdb.POSTER_DIR, name, max_age=30 * 86400)
+
+
+# ---------------------------------------------------------------- setup
+@bp.get("/api/me")
+def me():
+    user = security.current_user() if security.configured() else None
+    return jsonify(
+        configured=security.configured(), version=current_app.version,
+        user=None if not user else {
+            "username": user["username"], "is_admin": bool(user["is_admin"]),
+            "agent_url": user["agent_url"], "has_agent": bool(user["agent_token_hash"]),
+        },
+        server_name=db.setting(db.get(), "server_name", "potarr"),
+    )
+
+
+@bp.post("/api/setup/tmdb-test")
+def setup_tmdb_test():
+    # utilisable pendant l'assistant, puis par l'admin seulement
+    if security.configured():
+        user = security.current_user()
+        if not user or not user["is_admin"]:
+            return jsonify(ok=False, error="Réservé à l'administrateur"), 403
+    key = (request.get_json(silent=True) or {}).get("key") or ""
+    if security.configured() and not key:
+        key = security.decrypt(db.setting(db.get(), "tmdb_key", ""))
+    try:
+        tmdb.test_key(key)
+    except tmdb.TmdbError as exc:
+        return jsonify(ok=False, error=str(exc))
+    return jsonify(ok=True)
+
+
+@bp.post("/api/setup")
+def setup():
+    conn = db.get()
+    if security.configured():
+        return jsonify(error="Le serveur est déjà configuré"), 403
+    data = request.get_json(silent=True) or {}
+    username = (data.get("username") or "").strip()
+    password = data.get("password") or ""
+    public_url = (data.get("public_url") or "").strip().rstrip("/")
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{2,32}", username):
+        return jsonify(error="Identifiant : 2 à 32 caractères, lettres, chiffres, . _ -"), 400
+    if len(password) < 10:
+        return jsonify(error="Mot de passe : 10 caractères minimum"), 400
+    if not URL_RE.match(public_url):
+        return jsonify(error="Adresse publique invalide (http:// ou https://)"), 400
+    now = int(time.time())
+    conn.execute("BEGIN")
+    try:
+        if security.configured():
+            raise RuntimeError("déjà configuré")
+        conn.execute(
+            "INSERT INTO users(username, password_hash, is_admin, passkey, torznab_key, created_at) "
+            "VALUES(?,?,1,?,?,?)",
+            (username, generate_password_hash(password), security.new_hexkey(), security.new_hexkey(), now),
+        )
+        db.set_setting(conn, "public_url", public_url)
+        db.set_setting(conn, "server_name", (data.get("server_name") or "potarr").strip()[:60] or "potarr")
+        db.set_setting(conn, "tmdb_key", security.encrypt((data.get("tmdb_key") or "").strip()))
+        db.set_setting(conn, "tmdb_language", (data.get("tmdb_language") or "fr-FR").strip()[:10])
+        db.set_setting(conn, "configured", "1")
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        return jsonify(error="Le serveur est déjà configuré"), 403
+    row = conn.execute("SELECT id FROM users WHERE username=?", (username,)).fetchone()
+    session.clear()
+    session["uid"] = row["id"]
+    return jsonify(ok=True)
+
+
+# ---------------------------------------------------------------- session
+@bp.post("/api/login")
+def login():
+    if not security.configured():
+        return jsonify(error="Configuration initiale requise", setup=True), 401
+    data = request.get_json(silent=True) or {}
+    time.sleep(0.4)
+    row = db.get().execute("SELECT * FROM users WHERE username=?",
+                           ((data.get("username") or "").strip(),)).fetchone()
+    if not row or not check_password_hash(row["password_hash"], data.get("password") or ""):
+        return jsonify(error="Identifiants incorrects"), 401
+    if row["banned"]:
+        return jsonify(error="Compte suspendu"), 403
+    session.clear()
+    session["uid"] = row["id"]
+    session.permanent = True
+    return jsonify(ok=True)
+
+
+@bp.post("/api/logout")
+def logout():
+    session.clear()
+    return jsonify(ok=True)
+
+
+# ---------------------------------------------------------------- catalogue
+def _meta_lookup(conn):
+    return {(r["kind"], r["ext_id"]): dict(r) for r in conn.execute("SELECT * FROM meta")}
+
+
+@bp.get("/api/catalog")
+@security.login_required
+def catalog():
+    """One card per title (film, or series), across all members. Sorting and
+    filtering happen in the browser, so every field they need is sent."""
+    conn = db.get()
+    me = security.current_user()
+    kind = request.args.get("kind")
+    q = (request.args.get("q") or "").strip().lower()
+    where = ["u.banned=0"]
+    p = {"me": me["id"]}
+    if kind in ("movie", "episode"):
+        where.append("i.kind=:kind")
+        p["kind"] = kind
+    rows = conn.execute(
+        f"""SELECT i.kind, i.tmdb_id, i.tvdb_id, MAX(i.title) AS title, MAX(i.year) AS year,
+                   COUNT(*) AS files, COUNT(DISTINCT i.user_id) AS holders,
+                   GROUP_CONCAT(DISTINCT u.username) AS members,
+                   MAX(CASE WHEN i.user_id=:me THEN 1 ELSE 0 END) AS mine,
+                   SUM(CASE WHEN i.torrent_id IS NOT NULL THEN 1 ELSE 0 END) AS ready,
+                   MAX(i.resolution) AS best, MAX(i.added_at) AS added, SUM(i.size) AS size
+            FROM items i JOIN users u ON u.id=i.user_id
+            WHERE {' AND '.join(where)}
+            GROUP BY i.kind, COALESCE(i.tmdb_id, -1), COALESCE(i.tvdb_id, -1),
+                     CASE WHEN i.tmdb_id IS NULL AND i.tvdb_id IS NULL THEN i.title END
+            ORDER BY added DESC""",
+        p,
+    ).fetchall()
+    meta = _meta_lookup(conn)
+    out = []
+    for r in rows:
+        k = tmdb.meta_key(r["kind"], r["tmdb_id"], r["tvdb_id"])
+        m = meta.get(k) or {}
+        title = m.get("title") or r["title"]
+        if q and q not in (title or "").lower() and q not in (r["title"] or "").lower():
+            continue
+        out.append({
+            "kind": r["kind"], "tmdb_id": r["tmdb_id"], "tvdb_id": r["tvdb_id"],
+            "title": title, "alt": r["title"] if r["title"] != title else None,
+            "year": m.get("year") or r["year"],
+            "poster": f"/posters/{m['poster']}" if m.get("poster") else None,
+            "files": r["files"], "holders": r["holders"], "ready": r["ready"], "best": r["best"] or 0,
+            "added": r["added"], "size": r["size"] or 0, "mine": bool(r["mine"]),
+            "members": sorted((r["members"] or "").split(","), key=str.lower) if r["members"] else [],
+        })
+    return jsonify(items=out, total=len(out), posters_pending=current_app.enricher.pending_count)
+
+
+def _title_args():
+    kind = request.args.get("kind") if request.method == "GET" else (request.get_json(silent=True) or {}).get("kind")
+    src = request.args if request.method == "GET" else (request.get_json(silent=True) or {})
+    try:
+        tmdb_id = int(src["tmdb_id"]) if src.get("tmdb_id") else None
+        tvdb_id = int(src["tvdb_id"]) if src.get("tvdb_id") else None
+    except (TypeError, ValueError):
+        return None
+    if kind not in ("movie", "episode") or not (tmdb_id or tvdb_id):
+        return None
+    return kind, tmdb_id, tvdb_id
+
+
+@bp.get("/api/title")
+@security.login_required
+def title():
+    conn = db.get()
+    args = _title_args()
+    if not args:
+        return jsonify(error="kind et tmdb_id ou tvdb_id requis"), 400
+    kind, tmdb_id, tvdb_id = args
+    col, val = ("tmdb_id", tmdb_id) if tmdb_id else ("tvdb_id", tvdb_id)
+    rows = conn.execute(
+        f"""SELECT i.title, i.year, i.release_name, i.size, i.quality, i.resolution, i.languages, i.season, i.episodes,
+                   i.torrent_id, i.tvdb_id, i.tmdb_id, t.info_hash, t.name AS tname, t.files AS tfiles, t.size AS tsize,
+                   u.username, i.user_id
+            FROM items i JOIN users u ON u.id=i.user_id LEFT JOIN torrents t ON t.id=i.torrent_id
+            WHERE u.banned=0 AND i.kind=? AND i.{col}=?
+            ORDER BY i.season, i.episodes, i.resolution DESC""",
+        (kind, val),
+    ).fetchall()
+    releases = {}
+    for r in rows:
+        key = r["info_hash"] or f"pending:{r['user_id']}:{r['release_name']}|{r['size']}"
+        eps = json.loads(r["episodes"] or "[]")
+        rel = releases.get(key)
+        if not rel:
+            rel = releases[key] = {
+                "release_name": r["release_name"], "size": r["size"], "quality": r["quality"],
+                "resolution": r["resolution"], "languages": json.loads(r["languages"] or "[]"),
+                "season": r["season"], "episodes": [], "pack": False,
+                "ready": bool(r["info_hash"]), "holders": [],
+                "seeders": current_app.swarms.counts(r["info_hash"])[0] if r["info_hash"] else 0,
+                "mine": False,
+            }
+        rel["episodes"] = sorted(set(rel["episodes"]) | set(eps))
+        if r["info_hash"] and kind == "episode" and (len(rel["episodes"]) > 1 or (
+                (r["tfiles"] or 1) > 1 and not re.search(r"S\d{1,3}E\d{1,4}", r["tname"] or "", re.I))):
+            rel.update(pack=True, release_name=r["tname"], size=r["tsize"])
+        if r["username"] not in rel["holders"]:
+            rel["holders"].append(r["username"])
+        if r["user_id"] == request.user["id"]:
+            rel["mine"] = True
+    m = _meta_lookup(conn).get(tmdb.meta_key(kind, tmdb_id, tvdb_id)) or {}
+    first = rows[0] if rows else {}
+    mine_req = conn.execute(
+        f"SELECT id, seasons, state, detail, updated_at FROM requests WHERE user_id=? AND kind=? AND {col}=? "
+        "ORDER BY id DESC LIMIT 5", (request.user["id"], kind, val)).fetchall()
+    return jsonify(
+        title=m.get("title") or (first["title"] if rows and first["title"] else first["release_name"] if rows else ""),
+        year=m.get("year") or (first["year"] if rows else None), overview=m.get("overview"),
+        poster=f"/posters/{m['poster']}" if m.get("poster") else None,
+        kind=kind, tmdb_id=tmdb_id or m.get("tmdb_id"), tvdb_id=tvdb_id or (first["tvdb_id"] if rows else None),
+        releases=list(releases.values()),
+        can_request=bool(request.user["agent_token_hash"]),
+        requests=[{"id": r["id"], "seasons": json.loads(r["seasons"]) if r["seasons"] else None,
+                   "state": r["state"], "detail": r["detail"], "at": r["updated_at"]} for r in mine_req],
+    )
+
+
+@bp.post("/api/requests")
+@security.login_required
+def create_request():
+    """« Ajouter à mon Radarr / Sonarr » : l'agent du membre s'en charge."""
+    conn = db.get()
+    args = _title_args()
+    if not args:
+        return jsonify(error="titre invalide"), 400
+    kind, tmdb_id, tvdb_id = args
+    user = request.user
+    if not user["agent_token_hash"]:
+        return jsonify(error="Aucun agent rattaché à ton compte : installe l'agent pour pouvoir ajouter des titres."), 409
+    data = request.get_json(silent=True) or {}
+    seasons = None
+    if kind == "episode" and data.get("seasons"):
+        try:
+            seasons = sorted({int(x) for x in data["seasons"]})
+        except (TypeError, ValueError):
+            return jsonify(error="saisons invalides"), 400
+    col, val = ("tmdb_id", tmdb_id) if tmdb_id else ("tvdb_id", tvdb_id)
+    m = _meta_lookup(conn).get(tmdb.meta_key(kind, tmdb_id, tvdb_id)) or {}
+    row = conn.execute(f"SELECT MAX(title) AS title, MAX(year) AS year, MAX(tvdb_id) AS tvdb, MAX(tmdb_id) AS tmdb "
+                       f"FROM items WHERE kind=? AND {col}=?", (kind, val)).fetchone()
+    now = int(time.time())
+    dup = conn.execute(
+        f"SELECT id FROM requests WHERE user_id=? AND kind=? AND {col}=? AND COALESCE(seasons,'')=? "
+        "AND state IN ('queued','taken') AND created_at > ?",
+        (user["id"], kind, val, json.dumps(seasons) if seasons else "", now - 600)).fetchone()
+    if not dup:
+        conn.execute(
+            "INSERT INTO requests(user_id, kind, tmdb_id, tvdb_id, seasons, title, year, created_at, updated_at) "
+            "VALUES(?,?,?,?,?,?,?,?,?)",
+            (user["id"], kind, tmdb_id or m.get("tmdb_id") or row["tmdb"], tvdb_id or row["tvdb"],
+             json.dumps(seasons) if seasons else None, m.get("title") or row["title"], m.get("year") or row["year"],
+             now, now))
+    # Les potes qui ont ce titre sans l'avoir encore préparé le passent en premier.
+    where = f"kind=? AND {col}=? AND torrent_id IS NULL AND user_id<>?"
+    params = [kind, val, user["id"]]
+    if seasons:
+        where += f" AND season IN ({','.join('?' * len(seasons))})"
+        params += seasons
+    conn.execute(f"UPDATE items SET priority_at=? WHERE {where}", (now, *params))
+    return jsonify(ok=True)
+
+
+# ---------------------------------------------------------------- account
+def _status(row):
+    try:
+        return json.loads(row["agent_status"] or "{}")
+    except ValueError:
+        return {}
+
+
+@bp.get("/api/account")
+@security.login_required
+def account():
+    conn = db.get()
+    u = request.user
+    public = (db.setting(conn, "public_url") or request.host_url).rstrip("/")
+    counts = conn.execute(
+        "SELECT COUNT(*) total, SUM(CASE WHEN torrent_id IS NOT NULL THEN 1 ELSE 0 END) ready "
+        "FROM items WHERE user_id=?", (u["id"],),
+    ).fetchone()
+    return jsonify(
+        username=u["username"], is_admin=bool(u["is_admin"]),
+        torznab={"url": f"{public}/torznab", "api_key": u["torznab_key"]},
+        agent={"name": u["agent_name"], "version": u["agent_version"], "seen_at": u["agent_seen_at"],
+               "status": _status(u), "registered": bool(u["agent_token_hash"]),
+               "url": u["agent_url"]},
+        shared={"total": counts["total"] or 0, "ready": counts["ready"] or 0},
+    )
+
+
+@bp.post("/api/account/password")
+@security.login_required
+def change_password():
+    data = request.get_json(silent=True) or {}
+    if not check_password_hash(request.user["password_hash"], data.get("current") or ""):
+        return jsonify(error="Mot de passe actuel incorrect"), 403
+    if len(data.get("new") or "") < 10:
+        return jsonify(error="Nouveau mot de passe : 10 caractères minimum"), 400
+    db.get().execute("UPDATE users SET password_hash=? WHERE id=?",
+                     (generate_password_hash(data["new"]), request.user["id"]))
+    return jsonify(ok=True)
+
+
+@bp.post("/api/account/rotate-torznab")
+@security.login_required
+def rotate_torznab():
+    key = security.new_hexkey()
+    db.get().execute("UPDATE users SET torznab_key=? WHERE id=?", (key, request.user["id"]))
+    return jsonify(ok=True, api_key=key)
+
+
+# ---------------------------------------------------------------- admin
+@bp.get("/api/admin/overview")
+@security.admin_required
+def admin_overview():
+    conn = db.get()
+    users = []
+    now = time.time()
+    for u in conn.execute("SELECT * FROM users ORDER BY created_at"):
+        c = conn.execute(
+            "SELECT COUNT(*) total, SUM(CASE WHEN torrent_id IS NOT NULL THEN 1 ELSE 0 END) ready "
+            "FROM items WHERE user_id=?", (u["id"],)).fetchone()
+        st = _status(u)
+        users.append({
+            "id": u["id"], "username": u["username"], "is_admin": bool(u["is_admin"]),
+            "banned": bool(u["banned"]), "agent_name": u["agent_name"],
+            "agent_seen_at": u["agent_seen_at"],
+            "online": bool(u["agent_seen_at"] and now - u["agent_seen_at"] < 900),
+            "services": st.get("services") or {}, "errors": st.get("errors") or [],
+            "hashing": st.get("hashing") or {},
+            "items": c["total"] or 0, "ready": c["ready"] or 0,
+        })
+    invites = [dict(r) for r in conn.execute(
+        """SELECT i.*, u.username AS used_by_name FROM invites i
+           LEFT JOIN users u ON u.id=i.used_by ORDER BY i.created_at DESC LIMIT 100""")]
+    settings = {
+        "public_url": db.setting(conn, "public_url", ""),
+        "server_name": db.setting(conn, "server_name", "potarr"),
+        "tmdb_language": db.setting(conn, "tmdb_language", "fr-FR"),
+        "tmdb_key_set": bool(security.decrypt(db.setting(conn, "tmdb_key", ""))),
+        "wan_ip": db.setting(conn, "wan_ip", ""),
+        "wan_auto": current_app.wan_auto.get("ip"),
+        "wan_effective": current_app.wan_ip(),
+    }
+    torrents = conn.execute("SELECT COUNT(*) c FROM torrents").fetchone()["c"]
+    return jsonify(users=users, invites=invites, settings=settings,
+                   tracker=current_app.swarms.stats() | {"torrents": torrents})
+
+
+@bp.post("/api/admin/invites")
+@security.admin_required
+def create_invite():
+    data = request.get_json(silent=True) or {}
+    days = int(data.get("days") or 0)
+    code = security.new_invite_code()
+    now = int(time.time())
+    db.get().execute(
+        "INSERT INTO invites(code, note, created_at, expires_at) VALUES(?,?,?,?)",
+        (code, (data.get("note") or "")[:120], now, now + days * 86400 if days > 0 else None),
+    )
+    return jsonify(ok=True, code=code)
+
+
+@bp.delete("/api/admin/invites/<code>")
+@security.admin_required
+def delete_invite(code):
+    db.get().execute("DELETE FROM invites WHERE code=? AND used_by IS NULL", (code,))
+    return jsonify(ok=True)
+
+
+@bp.post("/api/admin/users/<int:uid>/ban")
+@security.admin_required
+def ban(uid):
+    banned = bool((request.get_json(silent=True) or {}).get("banned", True))
+    conn = db.get()
+    target = conn.execute("SELECT is_admin FROM users WHERE id=?", (uid,)).fetchone()
+    if not target:
+        return jsonify(error="Utilisateur inconnu"), 404
+    if target["is_admin"]:
+        return jsonify(error="On ne suspend pas l'administrateur"), 400
+    conn.execute("UPDATE users SET banned=? WHERE id=?", (int(banned), uid))
+    if banned:
+        current_app.swarms.drop_user(uid)
+        conn.execute("UPDATE jobs SET state='failed', detail='membre suspendu' "
+                     "WHERE user_id=? AND state IN ('queued','taken')", (uid,))
+    return jsonify(ok=True)
+
+
+@bp.delete("/api/admin/users/<int:uid>")
+@security.admin_required
+def delete_user(uid):
+    conn = db.get()
+    target = conn.execute("SELECT is_admin FROM users WHERE id=?", (uid,)).fetchone()
+    if not target:
+        return jsonify(error="Utilisateur inconnu"), 404
+    if target["is_admin"]:
+        return jsonify(error="On ne supprime pas l'administrateur"), 400
+    current_app.swarms.drop_user(uid)
+    conn.execute("DELETE FROM users WHERE id=?", (uid,))
+    # les torrents qu'il a créés restent tant qu'un autre membre les détient
+    conn.execute("DELETE FROM torrents WHERE id NOT IN "
+                 "(SELECT DISTINCT torrent_id FROM items WHERE torrent_id IS NOT NULL)")
+    return jsonify(ok=True)
+
+
+@bp.post("/api/admin/settings")
+@security.admin_required
+def admin_settings():
+    data = request.get_json(silent=True) or {}
+    conn = db.get()
+    if "public_url" in data:
+        url = (data["public_url"] or "").strip().rstrip("/")
+        if not URL_RE.match(url):
+            return jsonify(error="Adresse publique invalide"), 400
+        db.set_setting(conn, "public_url", url)
+    if "server_name" in data:
+        db.set_setting(conn, "server_name", (data["server_name"] or "potarr").strip()[:60] or "potarr")
+    if "tmdb_language" in data:
+        db.set_setting(conn, "tmdb_language", (data["tmdb_language"] or "fr-FR").strip()[:10])
+    if "wan_ip" in data:
+        wan = (data["wan_ip"] or "").strip()
+        if wan:
+            try:
+                ipaddress.ip_address(wan)
+            except ValueError:
+                return jsonify(error="IP publique invalide"), 400
+        db.set_setting(conn, "wan_ip", wan)
+    if data.get("tmdb_key"):
+        db.set_setting(conn, "tmdb_key", security.encrypt(data["tmdb_key"].strip()))
+        current_app.enricher.queue_missing(conn)
+    return jsonify(ok=True)
+
+
+@bp.post("/api/admin/tmdb-refresh")
+@security.admin_required
+def tmdb_refresh():
+    conn = db.get()
+    conn.execute("DELETE FROM meta")
+    n = current_app.enricher.queue_missing(conn)
+    return jsonify(ok=True, queued=n)
