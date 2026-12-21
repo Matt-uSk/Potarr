@@ -140,3 +140,6 @@ details.season > .list { margin-bottom: .75rem; }
 .tile.mini .t { font-size: .82rem; }
 .tile.mini .s { font-size: .75rem; }
 .tile.mini .img { font-size: .75rem; padding: .4rem; }
+
+.sname-pill { font-size: .8rem; font-weight: 600; letter-spacing: 0; color: var(--teal); background: rgba(79,184,165,.16); border-radius: 999px; padding: .12rem .6rem; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 480px) { .sname-pill { max-width: 8rem; } }

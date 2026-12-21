@@ -109,9 +109,15 @@ const onEnter = (el, fn) => { el.onkeydown = (e) => { if (e.key === "Enter") fn(
 let ME = null;
 
 /* ------------------------------------------------------------------ boot */
+function showServerName(name) {
+  const own = name && name.trim().toLowerCase() !== "potarr" ? name.trim() : "";
+  $("#sname").textContent = own; $("#sname").title = own; $("#sname").hidden = !own;
+  document.title = own || "potarr";
+}
 async function boot() {
   const me = await api("/api/me");
   ME = me;
+  showServerName(me.server_name);
   const want = me.user && me.user.lang && !langStored() ? me.user.lang : (langStored() || I18N.lang);
   if (want !== I18N.lang) await setLang(want, false);
   if (me.version) $("#ver").textContent = `v${me.version}`;
@@ -215,7 +221,8 @@ nav.querySelectorAll("[data-view]").forEach((b) => (b.onclick = () => show(b.dat
 /* Catalogue */
 const PAGE_SIZES = [24, 48, 96, 200, 0];  // 0 = tout
 const loadPrefs = () => { try { return JSON.parse(localStorage.getItem("potarr.catalog") || "{}") || {}; } catch { return {}; } };
-const savePrefs = (p) => { try { localStorage.setItem("potarr.catalog", JSON.stringify(p)); } catch { /* stockage indisponible */ } };
+let lastPage = 1;  // gardée au retour d'une fiche, pas d'une visite à l'autre
+const savePrefs = ({ page, ...p }) => { lastPage = page; try { localStorage.setItem("potarr.catalog", JSON.stringify(p)); } catch { /* stockage indisponible */ } };
 const norm = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const addedTs = (it) => (typeof it.added === "number" ? it.added * 1000 : Date.parse(it.added) || 0);
 const byTitle = (a, b) => norm(a.title).localeCompare(norm(b.title), LOCALE());
@@ -240,7 +247,7 @@ const tileHtml = (it, i) => `
 
 views.catalog = async () => {
   const DEFAULTS = { q: "", kind: "", sort: "added", qual: "", member: "", hideMine: false, ready: false, per: 48, page: 1 };
-  const st = Object.assign({}, DEFAULTS, loadPrefs());
+  const st = Object.assign({}, DEFAULTS, loadPrefs(), { page: lastPage });
   if (!PAGE_SIZES.includes(+st.per)) st.per = 48;
   app.innerHTML = `
     <section id="recent" class="recent" hidden></section>
@@ -269,21 +276,19 @@ views.catalog = async () => {
   const renderRecent = () => {
     const box = $("#recent");
     if (!box) return;
-    const quiet = !st.q && !st.kind && !st.qual && !st.member && !st.hideMine && !st.ready && st.page === 1;
     const items = [...all].filter((it) => addedTs(it)).sort((a, b) => addedTs(b) - addedTs(a)).slice(0, 12);
-    box.hidden = !quiet || items.length < 4;
+    box.hidden = !!st.q || st.page > 1 || !items.length;  // les filtres ne concernent que la grille
     if (box.hidden) return;
     box.innerHTML = `<div class="row between tight"><h2 style="margin:0">${t("Ajoutés récemment")}</h2>
       <button class="sm ghost" id="recent-all">${t("Tout voir")}</button></div>
-      <div class="strip">${items.map((it) => {
-        const i = list.indexOf(it);
+      <div class="strip">${items.map((it, i) => {
         return `<button class="tile mini" data-r="${i}">
           <div class="img">${it.poster ? `<img src="${esc(it.poster)}" alt="" loading="lazy" decoding="async">` : `<span>${esc(it.title)}</span>`}</div>
           <div class="t">${esc(it.title)}</div><div class="s">${ago(Math.round(addedTs(it) / 1000))}</div></button>`;
       }).join("")}</div>`;
     box.onclick = (e) => {
       const b = e.target.closest("[data-r]");
-      if (b) { clearTimeout(poll); detail(list[+b.dataset.r]); }
+      if (b) { clearTimeout(poll); detail(items[+b.dataset.r]); }
     };
     $("#recent-all").onclick = () => { st.sort = "added"; $("#sort").value = "added"; render(true); $("#grid").scrollIntoView?.({ block: "start" }); };
   };
@@ -592,7 +597,7 @@ views.admin = async () => {
     $("#s-e").textContent = "";
     const body = { public_url: $("#s-url").value.trim(), server_name: $("#s-name").value.trim(), tmdb_language: $("#s-lang").value.trim(), wan_ip: $("#s-wan").value.trim() };
     if ($("#s-tmdb").value.trim()) body.tmdb_key = $("#s-tmdb").value.trim();
-    try { await api("/api/admin/settings", { method: "POST", body }); $("#s-res").className = "small ok"; $("#s-res").textContent = t("Enregistré"); }
+    try { await api("/api/admin/settings", { method: "POST", body }); showServerName(body.server_name); $("#s-res").className = "small ok"; $("#s-res").textContent = t("Enregistré"); }
     catch (e) { $("#s-e").textContent = e.message; }
   };
   $("#s-test").onclick = async () => {

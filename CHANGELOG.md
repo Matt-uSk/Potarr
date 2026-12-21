@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.3.3
+- Serveur : le nom du serveur s'affiche à côté du logo et dans l'onglet du navigateur
+- « Ajoutés récemment » reste visible quand un filtre est actif ; seule une recherche, ou les pages suivantes, le masque
+- Le catalogue s'ouvre toujours en page 1 (la page reste gardée au retour d'une fiche)
+- Après une mise à jour, l'ancienne interface n'est plus servie par le cache du navigateur ou du proxy
+
 ## v0.3.2
 - Agent : nouvelle section « Connexions » dans les réglages, pour modifier et retester Radarr, Sonarr, qBittorrent et l'adresse du serveur, et changer les dossiers partagés, sans refaire l'assistant
 - Agent : la raison d'une panne est affichée (connexion refusée, délai dépassé, identifiants…), avec un bouton « Retester » ; nouvel essai chaque minute tant qu'un service est en panne

@@ -18,7 +18,10 @@ URL_RE = re.compile(r"^https?://[^\s/]+(:\d+)?(/[^\s]*)?$")
 # ---------------------------------------------------------------- pages
 @bp.get("/")
 def index():
-    return send_from_directory(current_app.static_folder, "index.html")
+    # ?v= : après une mise à jour, ni le navigateur ni le cache du proxy ne servent l'ancienne interface
+    with open(os.path.join(current_app.static_folder, "index.html"), encoding="utf-8") as fh:
+        page = re.sub(r'(/static/[\w.-]+\.(?:js|css))"', rf'\1?v={current_app.version}"', fh.read())
+    return page, 200, {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache"}
 
 
 @bp.get("/posters/<path:name>")
