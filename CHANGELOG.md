@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.0
+- Interface multilingue : anglais et français inclus, langue choisie dans « Mon compte » (serveur, enregistrée sur le compte) ou « Réglages » (agent), langue du navigateur par défaut
+- Traductions dans de simples fichiers `locales/<code>.json`, testables sans reconstruire via `config/locales/` ; outil `tools/i18n.py` pour repérer ce qui manque
+- Les messages du serveur et de l'agent (erreurs, états des demandes, raisons de hachage) sont traduits aussi
+- Serveur : bandeau « Ajoutés récemment » en haut du catalogue
+- Administration : version de l'agent de chaque membre
+- README en anglais et en français, bannière, Ko-fi
+
 ## v0.2.1
 - Version affichée à côté du logo, dans les réglages de l'agent, l'administration et « Mon compte »
 - Catalogue : vraie pagination (haut et bas) avec choix du nombre de titres par page (24, 48, 96, 200, tout)

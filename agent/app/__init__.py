@@ -6,7 +6,7 @@ from flask import Flask
 from .config import Settings, State, secret_key
 from .worker import Agent
 
-VERSION = "0.2.1"
+VERSION = "0.3.0"
 
 
 def create_app() -> Flask:

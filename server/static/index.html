@@ -13,18 +13,18 @@
   <a class="brand" href="/"><img src="/static/logo.svg" alt="" width="30" height="30"><span>pot<b>arr</b></span><span class="ver" id="ver"></span></a>
   <div class="top-right">
   <nav id="nav" class="nav" hidden>
-    <button data-view="catalog">Catalogue</button>
-    <button data-view="account">Mon compte</button>
-    <button data-view="admin" id="nav-admin" hidden>Administration</button>
-    <a id="nav-agent" class="navlink" target="_blank" rel="noopener" hidden>Mon agent ↗</a>
-    <button id="logout" class="ghost">Déconnexion</button>
+    <button data-view="catalog" data-i18n="Catalogue">Catalogue</button>
+    <button data-view="account" data-i18n="Mon compte">Mon compte</button>
+    <button data-view="admin" id="nav-admin" hidden data-i18n="Administration">Administration</button>
+    <a id="nav-agent" class="navlink" target="_blank" rel="noopener" hidden data-i18n="Mon agent ↗">Mon agent ↗</a>
+    <button id="logout" class="ghost" data-i18n="Déconnexion">Déconnexion</button>
   </nav>
-  <select id="theme" class="theme" aria-label="Thème">
-    <option value="">Thème auto</option><option value="light">Clair</option><option value="dark">Sombre</option><option value="black">Noir OLED</option>
+  <select id="theme" class="theme" aria-label="Thème" data-i18n-label="Thème">
+    <option value="" data-i18n="Thème auto">Thème auto</option><option value="light" data-i18n="Clair">Clair</option><option value="dark" data-i18n="Sombre">Sombre</option><option value="black" data-i18n="Noir OLED">Noir OLED</option>
   </select>
   </div>
 </header>
-<main id="app" class="wrap"><p class="muted">Chargement…</p></main>
+<main id="app" class="wrap"><p class="muted"></p></main>
 <script src="/static/app.js"></script>
 </body>
 </html>

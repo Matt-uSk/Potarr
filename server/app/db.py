@@ -141,7 +141,7 @@ def connect() -> sqlite3.Connection:
 
 # Colonnes ajoutées après la première version : ajoutées à la volée aux bases existantes.
 MIGRATIONS = {
-    "users": {"agent_url": "TEXT"},
+    "users": {"agent_url": "TEXT", "lang": "TEXT"},
     "items": {"priority_at": "INTEGER"},
 }
 

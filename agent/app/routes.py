@@ -1,4 +1,5 @@
 """Agent web UI API: onboarding (locked once done), login, dashboard, settings."""
+import json
 import os
 import re
 import time
@@ -351,3 +352,45 @@ def save_settings():
     if set(patch) - {"agent_url", "adding", "seerr"}:
         current_app.agent.sync_now.set()
     return jsonify(ok=True)
+
+
+# ---------------------------------------------------------------- langues
+# Fichiers de langue : locales/<code>.json à côté du code. Un fichier du même nom
+# dans <config>/locales/ le remplace ou en ajoute un (pour tester une traduction
+# sans reconstruire l'image).
+LOCALE_DIRS = [os.path.join(os.environ.get("DATA_DIR", "/config"), "locales"),
+               os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "locales")]
+LOCALE_RE = re.compile(r"^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$")
+
+
+@bp.get("/locales/index.json")
+def locales_index():
+    seen = {}
+    for d in reversed(LOCALE_DIRS):
+        if not os.path.isdir(d):
+            continue
+        for name in sorted(os.listdir(d)):
+            code = name[:-5] if name.endswith(".json") else ""
+            if not LOCALE_RE.match(code):
+                continue
+            try:
+                with open(os.path.join(d, name), encoding="utf-8") as fh:
+                    meta = json.load(fh).get("_meta", {})
+            except (OSError, ValueError):
+                continue
+            seen[code] = {"code": code, "label": str(meta.get("label") or code)}
+    seen.setdefault("fr", {"code": "fr", "label": "Français"})
+    return jsonify(sorted(seen.values(), key=lambda x: x["label"].lower()))
+
+
+@bp.get("/locales/<code>.json")
+def locale_file(code):
+    if not LOCALE_RE.match(code):
+        return jsonify(error="langue inconnue"), 404
+    for d in LOCALE_DIRS:
+        path = os.path.join(d, f"{code}.json")
+        if os.path.isfile(path):
+            resp = send_from_directory(d, f"{code}.json", max_age=300)
+            resp.headers["Content-Type"] = "application/json; charset=utf-8"
+            return resp
+    return jsonify(error="langue inconnue"), 404

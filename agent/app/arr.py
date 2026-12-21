@@ -176,7 +176,9 @@ def add_series(client, tvdb_id, seasons=None, profile_id=0, root=""):
     for n in sorted(wanted):
         client.post("/command", {"name": "SeasonSearch", "seriesId": series["id"], "seasonNumber": n})
     label = ", ".join(str(n) for n in sorted(wanted))
-    return f"{msg} : saison{'s' if len(wanted) > 1 else ''} {label} suivie{'s' if len(wanted) > 1 else ''}, recherche lancée"
+    if len(wanted) > 1:
+        return f"{msg} : saisons {label} suivies, recherche lancée"
+    return f"{msg} : saison {label} suivie, recherche lancée"
 
 
 def _stem(path):

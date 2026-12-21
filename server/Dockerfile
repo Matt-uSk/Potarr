@@ -5,6 +5,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 COPY static ./static
+COPY locales ./locales
 COPY run.py .
 VOLUME ["/config"]
 EXPOSE 7676

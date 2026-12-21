@@ -9,6 +9,7 @@ w.fetch = async (p, o = {}) => { const h = { ...(o.headers || {}) }; if (jar) h.
   const r = await fetch(BASE + p, { ...o, headers: h }); const sc = r.headers.get("set-cookie"); if (sc) jar = sc.split(";")[0];
   const t = await r.text(); return { ok: r.ok, status: r.status, json: async () => JSON.parse(t || "{}") }; };
 w.navigator.clipboard = undefined;
+w.localStorage.setItem("potarr.lang", "fr");
 w.eval(fs.readFileSync(path.join(__dirname, "..", "static", "app.js"), "utf8"));
 const tick = (ms = 300) => new Promise((r) => setTimeout(r, ms));
 const type = (sel, v) => { const e = $(sel); e.value = v; e.dispatchEvent(new w.Event("input")); };

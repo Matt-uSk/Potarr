@@ -13,7 +13,7 @@ from . import db
 from .tmdb import Enricher
 from .tracker import Swarms
 
-VERSION = "0.2.1"
+VERSION = "0.3.0"
 
 
 def _load_secret() -> str:

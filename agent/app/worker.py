@@ -331,9 +331,9 @@ class Agent:
 
     def _run_request(self, req):
         ident = f"TMDB {req['tmdb_id']}" if req.get("tmdb_id") else f"TVDB {req.get('tvdb_id')}"
-        label = (req.get("title") or f"{'film' if req['kind'] == 'movie' else 'série'} {ident}") + (f" ({req['year']})" if req.get("year") else "")
+        label = (req.get("title") or ident) + (f" ({req['year']})" if req.get("year") else "")
         if req.get("seasons"):
-            label += " — saison" + ("s " if len(req["seasons"]) > 1 else " ") + ", ".join(map(str, req["seasons"]))
+            label += " · " + ", ".join(f"S{n:02d}" for n in req["seasons"])
         rec = {"at": int(time.time()), "name": f"Ajout : {label}", "result": "en cours"}
         self.status["jobs"].appendleft(rec)
         try:
@@ -519,7 +519,7 @@ class Agent:
                 self.error(f"heartbeat : {exc}")
             time.sleep(60)
 
-    version = "0.2.1"
+    version = "0.3.0"
 
 
 def _ts(value):

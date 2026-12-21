@@ -131,3 +131,12 @@ details.season > .list { margin-bottom: .75rem; }
 .pager .gap { padding: 0 .2rem; }
 
 .ver { font-size: .72rem; font-weight: 500; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: .05rem .45rem; letter-spacing: 0; }
+
+/* « Ajoutés récemment » */
+.recent { margin-bottom: 1.5rem; }
+.recent > .row { margin-bottom: .75rem; }
+.strip { display: grid; grid-auto-flow: column; grid-auto-columns: 118px; gap: .75rem; overflow-x: auto; padding-bottom: .5rem; scroll-snap-type: x proximity; }
+.strip .tile { scroll-snap-align: start; }
+.tile.mini .t { font-size: .82rem; }
+.tile.mini .s { font-size: .75rem; }
+.tile.mini .img { font-size: .75rem; padding: .4rem; }

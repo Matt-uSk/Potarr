@@ -1,0 +1,114 @@
+# Messages renvoyés par le serveur ou l'agent et affichés dans l'interface.
+# {a}, {b}… marquent une partie variable (elle-même traduite si possible).
+Non authentifié
+Réservé à l'administrateur
+Serveur pas encore configuré
+Le serveur est déjà configuré
+L'agent est déjà configuré
+Identifiant : 2 à 32 caractères, lettres, chiffres, . _ -
+Mot de passe : 10 caractères minimum
+Nouveau mot de passe : 10 caractères minimum
+Mot de passe actuel incorrect
+Identifiants incorrects
+Compte suspendu
+Code d'invitation inconnu
+Code d'invitation déjà utilisé
+Code d'invitation expiré
+Code d'invitation requis pour créer un compte (ou identifiant existant mal saisi)
+Le code d'invitation vient d'être utilisé
+Cet identifiant est déjà pris
+Cet identifiant existe déjà et le mot de passe ne correspond pas
+qBittorrent et au moins Radarr ou Sonarr doivent être validés
+Aucun agent rattaché à ton compte : installe l'agent pour pouvoir ajouter des titres.
+On ne supprime pas l'administrateur
+On ne suspend pas l'administrateur
+Clé TMDB absente
+Clé TMDB refusée
+langue inconnue
+titre invalide
+saisons invalides
+Indique l'adresse de Seerr pour passer par lui
+Il faut au moins Radarr ou Sonarr
+l'URL doit commencer par http:// ou https://
+l'adresse doit commencer par http:// ou https://
+ce serveur potarr n'est pas encore configuré
+code refusé
+Radarr : {a}
+Sonarr : {a}
+qBittorrent : {a}
+URL manquante
+connexion impossible (URL ou réseau)
+délai dépassé
+clé API refusée
+réponse non JSON (mauvaise URL ?)
+aucun profil de qualité
+aucun dossier racine
+film introuvable dans Radarr
+série introuvable dans Sonarr
+Radarr n'est pas configuré sur cet agent
+Sonarr n'est pas configuré sur cet agent
+pas d'identifiant TMDB pour ce film
+pas d'identifiant TMDB pour ce titre
+pas d'identifiant TVDB pour cette série
+ajouté à Radarr ({a}), recherche lancée
+déjà dans Radarr : recherche lancée
+déjà dans Radarr, fichier présent
+ajoutée à Sonarr ({a}), recherche lancée
+ajoutée à Sonarr ({a})
+déjà dans Sonarr : recherche lancée
+déjà dans Sonarr
+{a} : saison {b} suivie, recherche lancée
+{a} : saisons {b} suivies, recherche lancée
+URL de Seerr manquante
+Seerr injoignable
+clé API Seerr refusée
+déjà demandé dans Seerr
+demande Seerr {a}
+en attente d'approbation
+approuvée
+refusée
+envoyée
+qBittorrent injoignable (URL ou réseau)
+qBittorrent a bloqué l'IP après trop d'échecs de connexion
+identifiants qBittorrent refusés
+accès refusé par qBittorrent (identifiants ou clé API)
+qBittorrent a refusé le torrent
+le torrent n'est pas apparu dans qBittorrent
+qBittorrent {a} est trop ancien : il faut la version 4.5 ou plus
+qBittorrent est réglé pour supprimer torrent ET fichiers quand une limite de partage est atteinte. potarr fixe des limites illimitées sur ses propres torrents, mais vérifie ce réglage.
+certificat HTTPS du serveur refusé
+serveur potarr injoignable
+cette adresse ne répond pas comme un serveur potarr
+cette adresse ne répond pas comme un serveur potarr (HTTP {a})
+aucun fichier connu dans ce dossier
+{a} illisible ici — monte le volume au même chemin que dans {b}
+{a} : choisis au moins un dossier à partager
+absent de qBittorrent
+torrent d'origine retiré de qBittorrent
+torrent d'origine incomplet
+torrent v2 pur (pas réutilisable)
+torrent d'origine trop différent du fichier
+torrent refusé par le serveur
+torrent refusé par le serveur pour « {a} »
+fichier introuvable pour l'agent : {a} — le volume est-il monté au même chemin que dans Radarr/Sonarr ?
+fichier introuvable : {a}
+préparation de « {a} » : {b}
+export depuis qBittorrent : {a}
+lecture des torrents de qBittorrent : {a}
+synchronisation : {a}
+tâches : {a}
+compte-rendu de tâche : {a}
+compte-rendu d'ajout : {a}
+heartbeat : {a}
+nettoyage : {a}
+en cours
+en seed
+échec : {a}
+Ajout : {a}
+déjà présent dans qBittorrent
+seed depuis le torrent d'origine
+seed depuis la bibliothèque
+disposition du torrent différente de notre fichier
+vérification à {a} % : fichier différent
+élément absent du catalogue local (resynchronisation en cours ?)
+le fichier a changé pendant le hachage
