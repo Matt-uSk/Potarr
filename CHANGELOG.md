@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.3.12
+- Catalogue : tri par taille, plus petits d'abord
+- Tri par taille : un titre que plusieurs potes ont n'est plus compté plusieurs fois
+
 ## v0.3.11
 - Agent, qBittorrent 5.2 et plus : la connexion par utilisateur et mot de passe fonctionne (elle répondait « identifiants refusés » même avec les bons)
 - Agent, qBittorrent récent : le lancement du seed pouvait échouer, car de nouveaux paramètres sont obligatoires

@@ -326,5 +326,6 @@
   "Agent à mettre à jour": "Agent update available",
   "Ouvrir dans {app}": "Open in {app}",
   "Personne en ligne n'a ce titre pour l'instant : {app} prendra une release ailleurs s'il en trouve une.": "Nobody online has this title right now: {app} will take a release from elsewhere if it finds one.",
-  "réponse inattendue à cette adresse (HTTP {a}) : est-ce bien l'interface web de qBittorrent ?": "unexpected reply at this address (HTTP {a}): is this really the qBittorrent web interface?"
+  "réponse inattendue à cette adresse (HTTP {a}) : est-ce bien l'interface web de qBittorrent ?": "unexpected reply at this address (HTTP {a}): is this really the qBittorrent web interface?",
+  "Taille, plus petits d'abord": "Size, smallest first"
 }

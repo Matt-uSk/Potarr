@@ -168,7 +168,7 @@ def catalog():
                    GROUP_CONCAT(DISTINCT u.username) AS members,
                    MAX(CASE WHEN i.user_id=:me THEN 1 ELSE 0 END) AS mine,
                    SUM(CASE WHEN i.torrent_id IS NOT NULL THEN 1 ELSE 0 END) AS ready,
-                   MAX(i.resolution) AS best, MAX(i.added_at) AS added, SUM(i.size) AS size
+                   MAX(i.resolution) AS best, MAX(i.added_at) AS added
             FROM items i JOIN users u ON u.id=i.user_id
             WHERE {' AND '.join(where)}
             GROUP BY i.kind, COALESCE(i.tmdb_id, -1), COALESCE(i.tvdb_id, -1),
@@ -176,6 +176,15 @@ def catalog():
             ORDER BY added DESC""",
         p,
     ).fetchall()
+    # Taille d'un titre = la plus grosse collection d'un seul membre, pas la somme des copies de tous.
+    sizes = {}
+    for s in conn.execute(
+            """SELECT i.kind, i.tmdb_id, i.tvdb_id, SUM(i.size) AS size,
+                      CASE WHEN i.tmdb_id IS NULL AND i.tvdb_id IS NULL THEN i.title END AS t
+               FROM items i JOIN users u ON u.id=i.user_id WHERE u.banned=0
+               GROUP BY i.kind, i.tmdb_id, i.tvdb_id, t, i.user_id"""):
+        key = (s["kind"], s["tmdb_id"], s["tvdb_id"], s["t"])
+        sizes[key] = max(sizes.get(key, 0), s["size"] or 0)
     meta = _meta_lookup(conn)
     out = []
     for r in rows:
@@ -190,7 +199,9 @@ def catalog():
             "year": m.get("year") or r["year"],
             "poster": f"/posters/{m['poster']}" if m.get("poster") else None,
             "files": r["files"], "holders": r["holders"], "ready": r["ready"], "best": r["best"] or 0,
-            "added": r["added"], "size": r["size"] or 0, "mine": bool(r["mine"]),
+            "added": r["added"], "size": sizes.get((r["kind"], r["tmdb_id"], r["tvdb_id"],
+                               None if r["tmdb_id"] or r["tvdb_id"] else r["title"]), 0),
+            "mine": bool(r["mine"]),
             "members": sorted((r["members"] or "").split(","), key=str.lower) if r["members"] else [],
         })
     return jsonify(items=out, total=len(out), posters_pending=current_app.enricher.pending_count)

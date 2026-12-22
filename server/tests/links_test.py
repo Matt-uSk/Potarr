@@ -63,4 +63,10 @@ c.post("/api/agent/catalog", headers={"Authorization": "Bearer " + bob["agent_to
 ok(arr("kind=movie&tmdb_id=7") is None, "film d'un pote que je n'ai pas : pas de bouton")
 b = app.test_client(); b.post("/api/login", json={"username": "bob", "password": "motdepasse-bob"})
 ok(b.get("/api/title?" + FILM).get_json()["arr_url"] is None, "mon adresse Radarr n'est pas montrée aux autres")
+H2 = {"Authorization": "Bearer " + bob["agent_token"]}
+big = dict(film(1), size=30); small = dict(film(1), size=20)
+c.post("/api/agent/catalog", headers=H, json={"items": [big, dict(serie, size=10), dict(serie, id="e2", episodes=[2], release_name="S.S01E02", size=15), {"id": "x", "kind": "movie", "title": "Sans id", "release_name": "X", "size": 7}]})
+c.post("/api/agent/catalog", headers=H2, json={"items": [small]})
+size = {(i["kind"], i["alt"] or i["title"]): i["size"] for i in c.get("/api/catalog").get_json()["items"]}
+ok(sorted(size.values()) == [7, 25, 30], "taille : une copie par film (30, pas 50), somme des épisodes pour une série")
 print(f"\n{n} vérifications passées")

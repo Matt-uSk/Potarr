@@ -24,7 +24,7 @@ const titles = (p) => p.all("#grid .tile .t").map((t) => t.firstChild.textConten
   p.$("#u").value = "matt"; p.$("#p").value = "motdepasse-matt"; p.$("#go").click(); await tick(1200);
   ok(p.all("#grid .tile").length === 48, "48 titres par page par défaut");
   ok(p.$("#count").textContent.startsWith("302 titres · 1–48"), "compteur : " + p.$("#count").textContent);
-  ok(p.$("#ver").textContent === "v0.3.11", "version affichée à côté du logo");
+  ok(p.$("#ver").textContent === "v0.3.12", "version affichée à côté du logo");
   const pagerTxt = () => p.all("#pager button").map((b) => b.textContent).join(" ");
   ok(pagerTxt() === "‹ 1 2 3 4 5 6 7 ›" && p.$("#pager button").disabled, "7 pages, « précédente » désactivée en page 1 : " + pagerTxt());
   ok(p.$("#pager-top").innerHTML === p.$("#pager").innerHTML, "pagination en haut et en bas");
@@ -57,6 +57,8 @@ const titles = (p) => p.all("#grid .tile .t").map((t) => t.firstChild.textConten
   ok(y.every((v, i) => !i || v >= y[i - 1]) && y[0] === 1970, "tri par année croissante");
   set(p, "#sort", "holders"); await tick(100);
   ok(p.all("#grid .tile .s")[0].textContent.includes("3 potes") || p.all("#grid .tile .s")[0].textContent.includes("2 potes"), "les plus partagés en premier");
+  const sizeOf = async (k) => { set(p, "#sort", k); await tick(100); return p.all("#grid .tile")[0].textContent; };
+  ok(await sizeOf("size") !== await sizeOf("size_asc"), "tri par taille dans les deux sens");
   set(p, "#sort", "added"); await tick(100);
   set(p, "#k", "episode"); await tick(100);
   ok(p.all("#grid .tile").length === 2 && p.$("#count").textContent.startsWith("2 titres sur 302"), "filtre Séries : 2 séries");

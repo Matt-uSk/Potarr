@@ -279,7 +279,8 @@ const SORTS = {
   year_asc: [N_("Année, anciens d'abord"), (a, b) => (a.year || 9999) - (b.year || 9999) || byTitle(a, b)],
   holders: [N_("Les plus partagés"), (a, b) => b.holders - a.holders || byTitle(a, b)],
   quality: [N_("Meilleure qualité"), (a, b) => b.best - a.best || byTitle(a, b)],
-  size: [N_("Taille, plus gros d'abord"), (a, b) => b.size - a.size],
+  size: [N_("Taille, plus gros d'abord"), (a, b) => b.size - a.size || byTitle(a, b)],
+  size_asc: [N_("Taille, plus petits d'abord"), (a, b) => a.size - b.size || byTitle(a, b)],
 };
 const QUAL = { "": N_("Toutes qualités"), "2160": "4K", "1080": "1080p", "720": "720p", "sd": N_("Sous 720p") };  // traduits à l'affichage
 const tileKey = (it) => `${it.kind}|${it.tmdb_id || ""}|${it.tvdb_id || ""}|${it.tmdb_id || it.tvdb_id ? "" : it.title}`;
