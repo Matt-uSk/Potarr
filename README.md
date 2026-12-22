@@ -149,9 +149,12 @@ Each user picks their language in **My account** (server) or **Settings** (agent
 | Data | Protection |
 |------|------------|
 | Passwords | Werkzeug hash |
+| Two-factor authentication (optional, server and agent) | TOTP, encrypted secret (Fernet), hashed recovery codes, each code works once |
 | API keys (Radarr, Sonarr, qBittorrent, Seerr, TMDB), agent token | Fernet encryption, key in `config/.secret` (or `SECRET_KEY`) |
 | Agent tokens on the server | stored hashed (SHA-256) |
 | Torrents | `private=1` + `source=potarr`: a separate swarm, no DHT/PEX, never mixed with an existing private tracker |
+
+**Lost phone and recovery codes?** A member asks the admin (Administration → Members → Remove 2FA). The admin runs `docker exec potarr-server python -m app.reset_2fa <username>`. For an agent: `docker exec potarr-agent python -m app.reset_2fa && docker restart potarr-agent`.
 
 Setup endpoints lock after the first configuration. Suspending a member cuts their indexer, tracker access and jobs immediately.
 

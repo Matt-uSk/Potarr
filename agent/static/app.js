@@ -101,19 +101,62 @@ async function boot() {
   checkUpdate();
 }
 
+/* Double authentification : même carte côté serveur et agent. */
+const totpCard = (on, left, note) => `<section class="card" data-tab="security" id="totp"><div class="row between tight"><h2 style="margin:0">${t("Double authentification")}</h2><span class="pill ${on ? "on" : ""}">${on ? t("active") : t("inactive")}</span></div>
+  <p class="small muted" style="margin-top:.5rem">${t("À chaque connexion, un code à 6 chiffres de ton application (Google Authenticator, Aegis, 2FAS, Bitwarden, 1Password…) est demandé en plus du mot de passe.")} ${note}</p>
+  ${on ? `<p class="small ${left < 3 ? "warn" : "muted"}">${tn(left, "Il te reste {n} code de secours.", "Il te reste {n} codes de secours.")} ${t("Pour en avoir de nouveaux, désactive puis réactive.")}</p>` : ""}
+  <div id="totp-body"><div class="grid2"><label>${t("Mot de passe actuel")}<input id="totp-pw" type="password" autocomplete="current-password"></label>
+    ${on ? `<label>${t("Code à 6 chiffres ou code de secours")}<input id="totp-code" autocomplete="one-time-code"></label>` : ""}</div>
+    <button class="${on ? "sm" : "primary"}" id="totp-go">${on ? t("Désactiver") : t("Activer")}</button></div>
+  <p class="err" id="totp-e"></p></section>`;
+function bindTotp(on, refresh) {
+  const call = async (step, body, then) => {
+    $("#totp-e").textContent = "";
+    try { then(await api(`/api/account/2fa/${step}`, { method: "POST", body })); } catch (e) { $("#totp-e").textContent = e.message; }
+  };
+  const codes = (r) => {
+    const all = r.recovery.join("\n");
+    $("#totp-body").innerHTML = `<p><b>${t("C'est activé. Garde ces codes de secours en lieu sûr :")}</b></p>
+      <p class="small muted">${t("Chacun remplace une fois ton téléphone si tu le perds. Ils ne seront plus jamais affichés.")}</p>
+      <pre class="mono" id="totp-codes" style="line-height:1.7">${esc(all)}</pre>
+      <div class="row tight"><button class="sm" data-copy="${esc(all)}">${t("Copier")}</button><button class="sm primary" id="totp-done">${t("Je les ai notés")}</button></div>`;
+    bindCopy(); $("#totp-done").onclick = refresh;
+  };
+  const scan = (r) => {
+    $("#totp-body").innerHTML = `<p class="small">${t("Scanne ce QR code avec ton application, puis saisis le code affiché.")}</p>
+      <img src="${esc(r.qr)}" alt="QR code" style="max-width:220px;width:100%;border-radius:8px">
+      <p class="small muted">${t("Impossible de scanner ? Saisis cette clé :")} <span class="mono" id="totp-secret">${esc(r.secret.replace(/(.{4})/g, "$1 ").trim())}</span></p>
+      <label>${t("Code à 6 chiffres")}<input id="totp-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></label>
+      <button class="primary" id="totp-ok">${t("Vérifier et activer")}</button>`;
+    const go = () => call("enable", { code: $("#totp-code").value }, codes);
+    $("#totp-ok").onclick = go; onEnter($("#totp-code"), go); $("#totp-code").focus();
+  };
+  const first = () => call(on ? "disable" : "start", { password: $("#totp-pw").value, code: on ? $("#totp-code").value : undefined }, on ? refresh : scan);
+  $("#totp-go").onclick = first; onEnter($(on ? "#totp-code" : "#totp-pw"), first);
+}
+/* Connexion : le code n'est demandé qu'après un mot de passe correct. */
+function bindLogin() {
+  const go = async () => {
+    $("#e").textContent = "";
+    try {
+      const r = await api("/api/login", { method: "POST", body: { username: $("#u").value, password: $("#p").value, code: $("#code") ? $("#code").value : undefined } });
+      if (!r.totp) return boot();
+      $("#creds").hidden = true;
+      $("#second").innerHTML = `<label>${t("Code à 6 chiffres")}<input id="code" autocomplete="one-time-code"></label><p class="small muted">${t("Téléphone perdu ? Saisis un de tes codes de secours à la place.")}</p>`;
+      onEnter($("#code"), go); $("#code").focus();
+    } catch (e) { $("#e").textContent = e.message; }
+  };
+  $("#go").onclick = go; onEnter($("#p"), go); $("#u").focus();
+}
 function login() {
   nav.hidden = true;
   app.innerHTML = `<section class="card narrow"><div class="row between tight"><h1 style="margin:0">${t("Connexion")}</h1><select id="lang-mini" class="theme" aria-label="${t("Langue")}">${langOptions()}</select></div>
     <p class="muted small" style="margin-top:.75rem">${t("Le même identifiant et mot de passe que sur le serveur potarr.")}</p>
-    <label>${t("Identifiant")}<input id="u" autocomplete="username"></label>
-    <label>${t("Mot de passe")}<input id="p" type="password" autocomplete="current-password"></label>
+    <div id="creds"><label>${t("Identifiant")}<input id="u" autocomplete="username"></label>
+    <label>${t("Mot de passe")}<input id="p" type="password" autocomplete="current-password"></label></div><div id="second"></div>
     <p class="err" id="e"></p><button class="primary" id="go">${t("Se connecter")}</button></section>`;
   $("#lang-mini").onchange = async (e) => { await setLang(e.target.value); login(); };
-  const go = async () => {
-    try { await api("/api/login", { method: "POST", body: { username: $("#u").value, password: $("#p").value } }); boot(); }
-    catch (e) { $("#e").textContent = e.message; }
-  };
-  $("#go").onclick = go; onEnter($("#p"), go); $("#u").focus();
+  bindLogin();
 }
 $("#logout").onclick = async () => { await api("/api/logout", { method: "POST" }); UPD = {}; $("#upd").hidden = true; location.hash = ""; boot(); };
 
@@ -126,7 +169,7 @@ function wizard() {
     qbit: { url: "", username: "", password: "", api_key: "", useKey: false, ok: false },
     pathsOk: false, mappings: [],
     server: { url: "", invite: "", ok: false },
-    account: { username: "", password: "", agent_name: "" },
+    account: { username: "", password: "", agent_name: "", code: "" }, totp: false,
   };
   const titles = () => ["Radarr", "Sonarr", "qBittorrent", t("Fichiers"), t("Serveur"), t("Compte")];
   let step = 0;
@@ -251,8 +294,9 @@ function wizard() {
           : `<p class="muted">${t("Ton identifiant et ton mot de passe <b>existants</b> sur le serveur. Cet agent remplacera celui qui était éventuellement rattaché à ton compte.")}</p>`}
         <label>${t("Identifiant")}<input id="u" value="${esc(S.account.username)}" autocomplete="username"></label>
         <label>${t("Mot de passe (10 caractères minimum)")}<input id="p" type="password" value="${esc(S.account.password)}" autocomplete="new-password"></label>
-        <label>${t("Nom de cette machine (facultatif)")}<input id="n" placeholder="${t("NAS du salon")}" value="${esc(S.account.agent_name)}"></label>`,
-      collect: () => { S.account = { username: $("#u").value.trim(), password: $("#p").value, agent_name: $("#n").value.trim() }; },
+        <label>${t("Nom de cette machine (facultatif)")}<input id="n" placeholder="${t("NAS du salon")}" value="${esc(S.account.agent_name)}"></label>
+        ${S.totp ? `<label>${t("Code de double authentification du serveur")}<input id="tc" autocomplete="one-time-code"></label>` : ""}`,
+      collect: () => { S.account = { username: $("#u").value.trim(), password: $("#p").value, agent_name: $("#n").value.trim(), code: $("#tc") ? $("#tc").value.trim() : "" }; },
       check: () => {
         if (!/^[A-Za-z0-9_.-]{2,32}$/.test(S.account.username)) return t("Identifiant : 2 à 32 caractères, lettres, chiffres, . _ -");
         if (S.account.password.length < 10) return t("Mot de passe : 10 caractères minimum");
@@ -280,6 +324,7 @@ function wizard() {
     const strip = (s) => ({ enabled: s.enabled, url: s.url, api_key: s.api_key, root_folders: s.root_folders });
     const q = S.qbit.useKey ? { url: S.qbit.url, api_key: S.qbit.api_key } : { url: S.qbit.url, username: S.qbit.username, password: S.qbit.password };
     const r = await api("/api/setup/finish", { method: "POST", body: { radarr: strip(S.radarr), sonarr: strip(S.sonarr), qbit: q, mappings: S.mappings, server: S.server, account: S.account, agent_url: location.origin } });
+    if (r.totp && !S.totp) { S.totp = true; paint(); $("#tc").focus(); }
     if (!r.ok) { $("#e").textContent = tm(r.error); $("#next").disabled = false; $("#next").textContent = t("Terminer"); return; }
     done(r.torznab);
   };
@@ -460,10 +505,10 @@ function bindConnections(status, s) {
 }
 
 views.settings = async () => {
-  const [{ settings: s }, status] = await Promise.all([api("/api/settings"), api("/api/status")]);
+  const [{ settings: s }, status, sec] = await Promise.all([api("/api/settings"), api("/api/status"), api("/api/account/2fa")]);
   const m = (s.paths.mappings || [])[0] || {};
   app.innerHTML = `<h1>${t("Réglages")}</h1>
-    ${tabBar([["connections", t("Connexions")], ["sharing", t("Partage")], ["adding", t("Ajouts")], ["general", t("Général")], ["info", t("Informations")]])}
+    ${tabBar([["connections", t("Connexions")], ["sharing", t("Partage")], ["adding", t("Ajouts")], ["general", t("Général")], ["security", t("Sécurité")], ["info", t("Informations")]])}
     <section class="card" data-tab="general"><h2>${t("Interface")}</h2>
       <label>${t("Langue")}<select id="lang">${langOptions()}</select></label>
       <p class="small muted">${t("Une langue manque ? Les traductions sont de simples fichiers, voir le dépôt GitHub.")}</p></section>
@@ -491,12 +536,14 @@ views.settings = async () => {
     <section class="card" data-tab="sharing"><h2>${t("Chemins")}</h2>
       <p class="small muted">${t("Seulement si qBittorrent voit tes fichiers sous un autre chemin que l'agent.")}</p>
       <div class="grid2"><label>${t("Chemin côté agent")}<input id="mf" value="${esc(m.from || "")}"></label><label>${t("Chemin côté qBittorrent")}<input id="mt" value="${esc(m.to || "")}"></label></div></section>
+    ${totpCard(sec.totp, sec.recovery_left, t("Elle protège cet agent ; le site du serveur a la sienne, à part."))}
     ${infoCard([[t("Version de l'agent"), $("#ver").textContent.slice(1), "agent"]])}
     <div id="savebar"><p class="err" id="e"></p><div class="row"><button class="primary" id="save">${t("Enregistrer")}</button><span id="ok" class="small ok"></span></div></div>`;
   // Les connexions s'enregistrent une par une, après leur test ; un seul bouton vaut pour les autres onglets.
-  bindTabs("settings", (id) => { $("#savebar").hidden = id === "connections" || id === "info"; });
+  bindTabs("settings", (id) => { $("#savebar").hidden = ["connections", "security", "info"].includes(id); });
   $("#lang").onchange = async (e) => { await setLang(e.target.value); show("settings/general"); };
   bindConnections(status, s);
+  bindTotp(sec.totp, () => show("settings/security"));
   viaState(!!(s.seerr.url && s.seerr.api_key));
   bindCopy();
   const opts = await api("/api/arr-options").catch(() => ({}));

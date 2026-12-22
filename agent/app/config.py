@@ -22,7 +22,9 @@ QINDEX = os.path.join(DATA_DIR, "qindex.json")
 
 DEFAULTS = {
     "configured": False,
-    "ui": {"username": "", "password_hash": ""},
+    "ui": {"username": "", "password_hash": "",
+           # totp_on à part du secret : si le secret devient illisible, la connexion est refusée, pas ouverte
+           "totp_on": False, "totp_secret": "", "totp_pending": "", "totp_recovery": [], "totp_last": 0},
     "radarr": {"enabled": False, "url": "", "api_key": "", "root_folders": []},
     "sonarr": {"enabled": False, "url": "", "api_key": "", "root_folders": []},
     "qbit": {"url": "", "username": "", "password": "", "api_key": ""},
@@ -40,7 +42,8 @@ DEFAULTS = {
     "links": {"radarr": "", "sonarr": ""},
 }
 SECRET_FIELDS = ("radarr.api_key", "sonarr.api_key", "qbit.password", "qbit.api_key",
-                 "server.agent_token", "server.torznab_key", "seerr.api_key")
+                 "server.agent_token", "server.torznab_key", "seerr.api_key",
+                 "ui.totp_secret", "ui.totp_pending")
 
 
 def secret_key() -> str:
@@ -130,7 +133,7 @@ class Settings:
 
     def public(self):
         view = self.get()
-        view["ui"].pop("password_hash", None)
+        view["ui"] = {"username": view["ui"]["username"]}
         for field in SECRET_FIELDS:
             if _get(view, field):
                 _set(view, field, "••••••••")

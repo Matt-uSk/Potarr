@@ -131,24 +131,66 @@ async function boot() {
   checkUpdate();
 }
 
+/* Double authentification : même carte côté serveur et agent. */
+const totpCard = (on, left, note) => `<section class="card" data-tab="security" id="totp"><div class="row between tight"><h2 style="margin:0">${t("Double authentification")}</h2><span class="pill ${on ? "on" : ""}">${on ? t("active") : t("inactive")}</span></div>
+  <p class="small muted" style="margin-top:.5rem">${t("À chaque connexion, un code à 6 chiffres de ton application (Google Authenticator, Aegis, 2FAS, Bitwarden, 1Password…) est demandé en plus du mot de passe.")} ${note}</p>
+  ${on ? `<p class="small ${left < 3 ? "warn" : "muted"}">${tn(left, "Il te reste {n} code de secours.", "Il te reste {n} codes de secours.")} ${t("Pour en avoir de nouveaux, désactive puis réactive.")}</p>` : ""}
+  <div id="totp-body"><div class="grid2"><label>${t("Mot de passe actuel")}<input id="totp-pw" type="password" autocomplete="current-password"></label>
+    ${on ? `<label>${t("Code à 6 chiffres ou code de secours")}<input id="totp-code" autocomplete="one-time-code"></label>` : ""}</div>
+    <button class="${on ? "sm" : "primary"}" id="totp-go">${on ? t("Désactiver") : t("Activer")}</button></div>
+  <p class="err" id="totp-e"></p></section>`;
+function bindTotp(on, refresh) {
+  const call = async (step, body, then) => {
+    $("#totp-e").textContent = "";
+    try { then(await api(`/api/account/2fa/${step}`, { method: "POST", body })); } catch (e) { $("#totp-e").textContent = e.message; }
+  };
+  const codes = (r) => {
+    const all = r.recovery.join("\n");
+    $("#totp-body").innerHTML = `<p><b>${t("C'est activé. Garde ces codes de secours en lieu sûr :")}</b></p>
+      <p class="small muted">${t("Chacun remplace une fois ton téléphone si tu le perds. Ils ne seront plus jamais affichés.")}</p>
+      <pre class="mono" id="totp-codes" style="line-height:1.7">${esc(all)}</pre>
+      <div class="row tight"><button class="sm" data-copy="${esc(all)}">${t("Copier")}</button><button class="sm primary" id="totp-done">${t("Je les ai notés")}</button></div>`;
+    bindCopy(); $("#totp-done").onclick = refresh;
+  };
+  const scan = (r) => {
+    $("#totp-body").innerHTML = `<p class="small">${t("Scanne ce QR code avec ton application, puis saisis le code affiché.")}</p>
+      <img src="${esc(r.qr)}" alt="QR code" style="max-width:220px;width:100%;border-radius:8px">
+      <p class="small muted">${t("Impossible de scanner ? Saisis cette clé :")} <span class="mono" id="totp-secret">${esc(r.secret.replace(/(.{4})/g, "$1 ").trim())}</span></p>
+      <label>${t("Code à 6 chiffres")}<input id="totp-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></label>
+      <button class="primary" id="totp-ok">${t("Vérifier et activer")}</button>`;
+    const go = () => call("enable", { code: $("#totp-code").value }, codes);
+    $("#totp-ok").onclick = go; onEnter($("#totp-code"), go); $("#totp-code").focus();
+  };
+  const first = () => call(on ? "disable" : "start", { password: $("#totp-pw").value, code: on ? $("#totp-code").value : undefined }, on ? refresh : scan);
+  $("#totp-go").onclick = first; onEnter($(on ? "#totp-code" : "#totp-pw"), first);
+}
+/* Connexion : le code n'est demandé qu'après un mot de passe correct. */
+function bindLogin() {
+  const go = async () => {
+    $("#e").textContent = "";
+    try {
+      const r = await api("/api/login", { method: "POST", body: { username: $("#u").value, password: $("#p").value, code: $("#code") ? $("#code").value : undefined } });
+      if (!r.totp) return boot();
+      $("#creds").hidden = true;
+      $("#second").innerHTML = `<label>${t("Code à 6 chiffres")}<input id="code" autocomplete="one-time-code"></label><p class="small muted">${t("Téléphone perdu ? Saisis un de tes codes de secours à la place.")}</p>`;
+      onEnter($("#code"), go); $("#code").focus();
+    } catch (e) { $("#e").textContent = e.message; }
+  };
+  $("#go").onclick = go; onEnter($("#p"), go); $("#u").focus();
+}
 function login() {
   nav.hidden = true;
   app.innerHTML = `
     <section class="card narrow">
       <div class="row between tight"><h1 style="margin:0">${t("Connexion")}</h1><select id="lang-mini" class="theme" aria-label="${t("Langue")}">${langOptions()}</select></div>
       <p class="muted small" style="margin-top:.75rem">${t("Ton compte a été créé par l'assistant de ton agent potarr.")}</p>
-      <label>${t("Identifiant")}<input id="u" autocomplete="username"></label>
-      <label>${t("Mot de passe")}<input id="p" type="password" autocomplete="current-password"></label>
+      <div id="creds"><label>${t("Identifiant")}<input id="u" autocomplete="username"></label>
+      <label>${t("Mot de passe")}<input id="p" type="password" autocomplete="current-password"></label></div><div id="second"></div>
       <p class="err" id="e"></p>
       <button class="primary" id="go">${t("Se connecter")}</button>
     </section>`;
   $("#lang-mini").onchange = async (e) => { await setLang(e.target.value); login(); };
-  const go = async () => {
-    $("#e").textContent = "";
-    try { await api("/api/login", { method: "POST", body: { username: $("#u").value, password: $("#p").value } }); boot(); }
-    catch (e) { $("#e").textContent = e.message; }
-  };
-  $("#go").onclick = go; onEnter($("#p"), go); $("#u").focus();
+  bindLogin();
 }
 $("#logout").onclick = async () => { await api("/api/logout", { method: "POST" }); UPD = {}; $("#upd").hidden = true; location.hash = ""; boot(); };
 
@@ -546,7 +588,7 @@ views.account = async () => {
   const fresh = a.agent.online;
   app.innerHTML = `
     <h1>${esc(a.username)}</h1>
-    ${tabBar([["arr", "Radarr / Sonarr"], ["agent", t("Mon agent")], ["prefs", t("Préférences")], ["password", t("Mot de passe")], ["info", t("Informations")]])}
+    ${tabBar([["arr", "Radarr / Sonarr"], ["agent", t("Mon agent")], ["prefs", t("Préférences")], ["security", t("Sécurité")], ["info", t("Informations")]])}
     <section class="card" data-tab="arr">
       <h2>${t("Brancher Radarr et Sonarr")}</h2>
       <p class="muted small">${t("Radarr / Sonarr → Réglages → Indexeurs → + → Torznab. Tes potes y apparaîtront à côté de tes trackers. Le client de téléchargement reste ton qBittorrent habituel.")}</p>
@@ -571,7 +613,7 @@ views.account = async () => {
       <p class="small muted">${t("Enregistrée sur ton compte. Une langue manque ? Les traductions sont de simples fichiers, voir le dépôt GitHub.")}</p>
       <label class="check"><input type="checkbox" id="show-recent" ${ME?.user?.show_recent === false ? "" : "checked"}> ${t("Afficher « Ajoutés récemment » en haut du catalogue")}</label>
     </section>
-    <section class="card" data-tab="password">
+    <section class="card" data-tab="security">
       <h2>${t("Mot de passe")}</h2>
       <div class="grid2">
         <label>${t("Actuel")}<input id="pw0" type="password" autocomplete="current-password"></label>
@@ -580,6 +622,7 @@ views.account = async () => {
       <p class="err" id="pwe"></p>
       <button class="sm" id="pwgo">${t("Changer le mot de passe")}</button>
     </section>
+    ${totpCard(a.totp, a.recovery_left, t("Elle protège ce site ; ton agent a la sienne, à part."))}
     ${infoCard([[t("Version du serveur"), ME?.version, "server"], ...(a.agent.version ? [[t("Version de ton agent"), a.agent.version, "agent"]] : [])])}`;
   $("#show-recent").onchange = async (e) => {
     const on = e.target.checked;
@@ -592,6 +635,7 @@ views.account = async () => {
     show("account/prefs");
   };
   bindTabs("account");
+  bindTotp(a.totp, () => show("account/security"));
   bindCopy();
   $("#rot").onclick = async () => {
     if (!confirm(t("Régénérer la clé ? Il faudra la recopier dans Radarr et Sonarr."))) return;
@@ -609,13 +653,14 @@ views.admin = async () => {
   const d = await api("/api/admin/overview");
   const userRow = (u) => `
     <tr>
-      <td><b>${esc(u.username)}</b>${u.is_admin ? ' <span class="pill">admin</span>' : ""}${u.banned ? ` <span class="pill off">${t("suspendu")}</span>` : ""}<div class="meta">${esc(u.agent_name || "")}</div></td>
+      <td><b>${esc(u.username)}</b>${u.is_admin ? ' <span class="pill">admin</span>' : ""}${u.totp ? ` <span class="pill on">2FA</span>` : ""}${u.banned ? ` <span class="pill off">${t("suspendu")}</span>` : ""}<div class="meta">${esc(u.agent_name || "")}</div></td>
       <td>${u.agent_seen_at ? `<span class="pill ${u.online ? "on" : "off"}">${u.online ? t("en ligne") : t("hors ligne")}</span><div class="meta">${t("vu {when}", { when: ago(u.agent_seen_at) })}${u.agent_version ? " · v" + esc(u.agent_version) : ""}</div>` : `<span class="meta">${t("pas d'agent")}</span>`}
         ${["radarr", "sonarr", "qbittorrent"].filter((k) => k in u.services).map((k) => `<span class="pill ${u.services[k] ? "on" : "off"}">${k}</span>`).join(" ")}
         ${u.errors.map((e) => `<div class="small err">${esc(tm(e))}</div>`).join("")}</td>
       <td>${u.items}<div class="meta">${t("{n} prêts", { n: u.ready })}</div></td>
       <td>${u.is_admin ? "" : `<div class="row tight">
         <button class="sm" data-ban="${u.id}" data-state="${u.banned ? 0 : 1}">${u.banned ? t("Réactiver") : t("Suspendre")}</button>
+        ${u.totp ? `<button class="sm" data-2fa="${u.id}" data-name="${esc(u.username)}">${t("Retirer la 2FA")}</button>` : ""}
         <button class="sm danger" data-del="${u.id}" data-name="${esc(u.username)}">${t("Supprimer")}</button></div>`}</td>
     </tr>`;
   const inviteRow = (i) => {
@@ -673,6 +718,10 @@ views.admin = async () => {
       const banning = el.dataset.state === "1";
       if (banning && !confirm(t("Suspendre ce membre ? Son indexer et son accès au tracker sont coupés immédiatement."))) return;
       await api(`/api/admin/users/${el.dataset.ban}/ban`, { method: "POST", body: { banned: banning } }); show("admin/members");
+    }
+    const lost = el.getAttribute("data-2fa");
+    if (lost && confirm(t("Retirer la double authentification de {name} ? À faire seulement si tu es sûr que c'est bien lui qui le demande.", { name: el.dataset.name }))) {
+      await api(`/api/admin/users/${lost}/reset-2fa`, { method: "POST" }); show("admin/members");
     }
     if (el.dataset.del && confirm(t("Supprimer {name} ? Son catalogue disparaît du serveur.", { name: el.dataset.name }))) {
       await api(`/api/admin/users/${el.dataset.del}`, { method: "DELETE" }); show("admin/members");

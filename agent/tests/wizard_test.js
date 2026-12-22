@@ -1,6 +1,9 @@
 // Assistant de l'agent piloté dans jsdom contre un agent neuf (port 7678).
 const fs = require("fs"), path = require("path"); const { JSDOM } = require("jsdom");
-const BASE = "http://127.0.0.1:7678", INVITE = process.argv[2];
+const BASE = "http://127.0.0.1:7678", INVITE = process.argv[2] || "";
+// Second essai : node wizard_test.js "" <secret TOTP> rattache l'agent au compte existant « bobby », protégé par 2FA.
+const SECRET = process.argv[3], { execFileSync } = require("child_process");
+const totpNow = () => execFileSync("python3", ["-c", "import sys,time;sys.path.insert(0,sys.argv[1]);from app import totp;time.sleep(31);print(totp.code_at(sys.argv[2],int(time.time())//30))", path.join(__dirname, ".."), SECRET]).toString().trim();
 const dom = new JSDOM(fs.readFileSync(path.join(__dirname, "..", "static", "index.html"), "utf8"), { runScripts: "outside-only", url: BASE + "/" });
 const w = dom.window, $ = (s) => w.document.querySelector(s), errs = [];
 w.addEventListener("error", (e) => errs.push(e.message));
@@ -48,6 +51,16 @@ let n = 0; const ok = (c, l) => { if (!c) { console.log("ÉCHEC :", l, "|", $("#
   ok($("#e").textContent.includes("10 caractères"), "mot de passe trop court refusé");
   $("#prev").click(); await tick(); $("#next").click(); await tick();
   ok($("#u").value === "bobby", "les saisies survivent à un aller-retour");
+  if (SECRET) {
+    type("#u", "bobby"); $("#p").value = "motdepasse-bob"; $("#next").click(); await tick(4000);
+    ok(!!$("#tc") && $("#e").textContent.includes("double authentification"), "compte protégé : le code est demandé");
+    ok($("#u").value === "bobby" && $("#p").value === "motdepasse-bob", "les saisies sont conservées");
+    $("#tc").value = "000000"; $("#next").click(); await tick(4000);
+    ok($("#e").textContent === "Code incorrect" && !$("#next").disabled, "mauvais code refusé, on peut réessayer");
+    $("#tc").value = totpNow(); $("#next").click(); await tick(4000);
+    ok($("h1").textContent === "C'est fait", "bon code : agent rattaché");
+    ok(!errs.length, "aucune erreur JavaScript"); console.log(`\n${n} vérifications passées`); process.exit(0);
+  }
   type("#u", "bobby3"); $("#p").value = "motdepasse-bob2"; $("#n").value = "NAS test"; $("#next").click(); await tick(4000);
   ok($("h1").textContent === "C'est fait", "inscription terminée");
   ok($(".keybox .mono").textContent === "http://127.0.0.1:7676/torznab", "URL Torznab affichée");

@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.0
+- Double authentification (facultative) sur le site du serveur et sur l'agent : code à 6 chiffres d'une application, QR code, 8 codes de secours à usage unique
+- Le code est aussi demandé pour rattacher un agent à un compte existant
+- L'activer ou la couper ferme toutes les autres sessions ; 10 codes faux bloquent les essais pendant 10 minutes
+- L'admin peut retirer la 2FA d'un membre qui a perdu son téléphone et ses codes
+
 ## v0.3.13
 - Agent : Seerr se règle dans l'onglet Connexions, avec les autres services ; l'onglet Ajouts garde seulement la case pour y faire passer les ajouts
 

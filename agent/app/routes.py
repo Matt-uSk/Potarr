@@ -1,4 +1,5 @@
 """Agent web UI API: onboarding (locked once done), login, dashboard, settings."""
+import hashlib
 import json
 import os
 import re
@@ -7,7 +8,7 @@ from functools import wraps
 from flask import Blueprint, current_app, jsonify, request, send_from_directory, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import arr, ratelimit, updates
+from . import arr, ratelimit, totp, updates
 from .config import Settings
 from .qbit import SHARE_ACTION_DELETE_FILES, Qbit, QbitError
 from .seerr import Seerr, SeerrError
@@ -31,12 +32,27 @@ def locked_after_setup(fn):
     return wrapper
 
 
+def _fingerprint():
+    """Vide sans 2FA ; l'activer ou la couper ferme donc les sessions déjà ouvertes."""
+    ui = current_app.settings.get()["ui"]
+    return hashlib.sha256(("2fa" + ui["totp_secret"]).encode()).hexdigest()[:16] if ui["totp_on"] else ""
+
+
+def _authed():
+    return bool(session.get("ok")) and session.get("fp", "") == _fingerprint()
+
+
+def _start_session():
+    session.clear()
+    session["ok"], session["fp"] = True, _fingerprint()
+
+
 def login_required(fn):
     @wraps(fn)
     def wrapper(*a, **kw):
         if not _configured():
             return jsonify(error="Configuration requise", setup=True), 401
-        if not session.get("ok"):
+        if not _authed():
             return jsonify(error="Non authentifié"), 401
         return fn(*a, **kw)
     return wrapper
@@ -60,7 +76,7 @@ def index():
 
 @bp.get("/api/state")
 def state():
-    return jsonify(configured=_configured(), authenticated=bool(session.get("ok")), version=current_app.version)
+    return jsonify(configured=_configured(), authenticated=_authed(), version=current_app.version)
 
 
 # ------------------------------------------------------------ onboarding
@@ -199,10 +215,11 @@ def setup_finish():
         reg = Server(url, timeout=30).register(
             invite=(srv.get("invite") or "").strip(), username=(account.get("username") or "").strip(),
             password=account.get("password") or "", services=services,
+            code=str(account.get("code") or "").strip(),
             agent_name=(account.get("agent_name") or "").strip() or None, agent_version=current_app.version,
         )
     except ServerError as exc:
-        return jsonify(ok=False, error=str(exc)), 400
+        return jsonify(ok=False, error=str(exc), totp=bool(exc.data.get("totp"))), 400
 
     current_app.settings.update({
         "configured": True,
@@ -215,8 +232,7 @@ def setup_finish():
         "paths": {"mappings": [m for m in d.get("mappings") or [] if m.get("from") and m.get("to")]},
         "agent_url": _clean_url(d.get("agent_url")),
     })
-    session.clear()
-    session["ok"] = True
+    _start_session()
     current_app.agent.start()
     return jsonify(ok=True, torznab=reg["torznab"])
 
@@ -240,8 +256,91 @@ def login():
             not check_password_hash(ui["password_hash"], d.get("password") or ""):
         return jsonify(error="Identifiants incorrects"), 401
     current_app.guesses.give_back(request.remote_addr)
-    session.clear()
-    session["ok"] = True
+    if ui["totp_on"] and not str(d.get("code") or "").strip():
+        return jsonify(ok=False, totp=True)
+    refused = _second_factor(d.get("code"))
+    if refused:
+        return jsonify(error=refused[0], totp=True), refused[1]
+    _start_session()
+    return jsonify(ok=True)
+
+
+def _second_factor(code):
+    """None if 2FA is off or the code is right, otherwise (message, status)."""
+    settings = current_app.settings
+    with settings.lock:  # un même code ne sert qu'une fois, même en parallèle
+        ui = settings.get()["ui"]
+        if not ui["totp_on"]:
+            return None
+        if not str(code or "").strip():
+            return "Code de double authentification requis", 401
+        wait = current_app.codes.take("ui")
+        if wait:
+            return ratelimit.message(wait), 429
+        step = totp.match(ui["totp_secret"], code, ui["totp_last"])
+        left = None if step else totp.spend_recovery(code, ui["totp_recovery"])
+        if not step and left is None:
+            return "Code incorrect", 401
+        settings.update({"ui": {"totp_last": step} if step else {"totp_recovery": left}})
+    current_app.codes.give_back("ui")
+    return None
+
+
+def _reauth(data, with_code):
+    wait = current_app.guesses.take(request.remote_addr)
+    if wait:
+        return ratelimit.message(wait), 429
+    if not check_password_hash(current_app.settings.get()["ui"]["password_hash"], str(data.get("password") or "")):
+        return "Mot de passe actuel incorrect", 403
+    current_app.guesses.give_back(request.remote_addr)
+    return _second_factor(data.get("code")) if with_code else None
+
+
+@bp.get("/api/account/2fa")
+@login_required
+def totp_state():
+    ui = current_app.settings.get()["ui"]
+    return jsonify(totp=ui["totp_on"], recovery_left=len(ui["totp_recovery"]))
+
+
+@bp.post("/api/account/2fa/start")
+@login_required
+def totp_start():
+    ui = current_app.settings.get()["ui"]
+    if ui["totp_on"]:
+        return jsonify(error="La double authentification est déjà active"), 400
+    refused = _reauth(request.get_json(silent=True) or {}, False)
+    if refused:
+        return jsonify(error=refused[0]), refused[1]
+    secret = totp.new_secret()
+    current_app.settings.update({"ui": {"totp_pending": secret}})
+    return jsonify(ok=True, **totp.enrolment(secret, ui["username"], "potarr agent"))
+
+
+@bp.post("/api/account/2fa/enable")
+@login_required
+def totp_enable():
+    ui = current_app.settings.get()["ui"]
+    if ui["totp_on"] or not ui["totp_pending"]:
+        return jsonify(error="Recommence depuis le début"), 400
+    step = totp.match(ui["totp_pending"], (request.get_json(silent=True) or {}).get("code"))
+    if not step:
+        return jsonify(error="Code incorrect : vérifie aussi que l'heure du téléphone et du serveur est juste"), 400
+    codes, hashes = totp.new_recovery()
+    current_app.settings.update({"ui": {"totp_on": True, "totp_secret": ui["totp_pending"], "totp_pending": "",
+                                        "totp_last": step, "totp_recovery": hashes}})
+    _start_session()
+    return jsonify(ok=True, recovery=codes)
+
+
+@bp.post("/api/account/2fa/disable")
+@login_required
+def totp_disable():
+    refused = _reauth(request.get_json(silent=True) or {}, True)
+    if refused:
+        return jsonify(error=refused[0]), refused[1]
+    current_app.settings.update({"ui": {"totp_on": False, "totp_secret": "", "totp_recovery": [], "totp_last": 0}})
+    _start_session()
     return jsonify(ok=True)
 
 

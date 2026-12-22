@@ -121,6 +121,9 @@ def _attach_agent(conn, user, password, data, services):
     current_app.guesses.give_back(request.remote_addr)
     if user["banned"]:
         return jsonify(error="Compte suspendu"), 403
+    refused = security.second_factor(user, data.get("code"))
+    if refused:
+        return jsonify(error=refused[0], totp=True), refused[1]
     token = security.new_token(32)
     conn.execute(
         """UPDATE users SET agent_token_hash=?, agent_name=?, agent_version=?, agent_status=?, agent_seen_at=?

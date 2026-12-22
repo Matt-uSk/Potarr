@@ -2,13 +2,14 @@
 import base64
 import hashlib
 import hmac
+import json
 import secrets
 from functools import wraps
 
 from cryptography.fernet import Fernet, InvalidToken
 from flask import current_app, jsonify, request, session
 
-from . import db
+from . import db, ratelimit, totp
 
 
 def fernet() -> Fernet:
@@ -53,13 +54,13 @@ def configured() -> bool:
 
 
 def _fingerprint(row) -> str:
-    return hash_token(row["password_hash"])[:16]
+    return hash_token(row["password_hash"] + (row["totp_secret"] or ""))[:16]
 
 
 def start_session(row):
     session.clear()
     session["uid"] = row["id"]
-    session["fp"] = _fingerprint(row)  # changer de mot de passe ferme toutes les autres sessions
+    session["fp"] = _fingerprint(row)  # changer de mot de passe ou de 2FA ferme les autres sessions
     session.permanent = True
 
 
@@ -72,6 +73,31 @@ def current_user():
         session.clear()
         return None
     return row
+
+
+def second_factor(row, code):
+    """None if this account has no 2FA or the code is right, otherwise (message, status).
+    Every route that accepts a password must call this."""
+    if not row["totp_secret"]:
+        return None
+    if not str(code or "").strip():
+        return "Code de double authentification requis", 401
+    wait = current_app.codes.take(row["id"])
+    if wait:
+        return ratelimit.message(wait), 429
+    conn = db.get()
+    step = totp.match(decrypt(row["totp_secret"]), code, row["totp_last"])
+    if step:  # conditions dans le WHERE : un même code ne sert qu'une fois, même en parallèle
+        ok = conn.execute("UPDATE users SET totp_last=? WHERE id=? AND totp_last<?", (step, row["id"], step)).rowcount
+    else:
+        old = row["totp_recovery"] or "[]"
+        left = totp.spend_recovery(code, json.loads(old))
+        ok = left is not None and conn.execute(
+            "UPDATE users SET totp_recovery=? WHERE id=? AND totp_recovery=?", (json.dumps(left), row["id"], old)).rowcount
+    if not ok:
+        return "Code incorrect", 401
+    current_app.codes.give_back(row["id"])
+    return None
 
 
 def login_required(fn):

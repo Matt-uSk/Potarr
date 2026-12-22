@@ -127,3 +127,9 @@ qBittorrent injoignable : connexion refusée (éteint, ou mauvais port)
 certificat HTTPS de qBittorrent refusé
 service inconnu
 Jeton d'agent invalide
+Code de double authentification requis
+Code incorrect
+La double authentification est déjà active
+Recommence depuis le début
+Code incorrect : vérifie aussi que l'heure du téléphone et du serveur est juste
+Pour ton propre compte, passe par Mon compte

@@ -15,7 +15,7 @@ from .ratelimit import Limiter
 from .tmdb import Enricher
 from .tracker import Swarms
 
-VERSION = "0.3.13"
+VERSION = "0.4.0"
 
 
 SECURITY_HEADERS = {
@@ -84,6 +84,7 @@ def create_app() -> Flask:
     app.trusted_hops = hops
     app.session_interface = SessionInterface()
     app.guesses = Limiter()
+    app.codes = Limiter()  # codes à 6 chiffres : par compte, quelle que soit l'adresse IP
 
     @app.before_request
     def limit_body():

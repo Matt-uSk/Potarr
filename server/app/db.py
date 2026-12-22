@@ -142,7 +142,8 @@ def connect() -> sqlite3.Connection:
 # Colonnes ajoutées après la première version : ajoutées à la volée aux bases existantes.
 MIGRATIONS = {
     "users": {"agent_url": "TEXT", "lang": "TEXT", "show_recent": "INTEGER", "seerr_url": "TEXT",
-              "radarr_url": "TEXT", "sonarr_url": "TEXT"},
+              "radarr_url": "TEXT", "sonarr_url": "TEXT", "totp_secret": "TEXT", "totp_pending": "TEXT",
+              "totp_recovery": "TEXT", "totp_last": "INTEGER NOT NULL DEFAULT 0"},
     "items": {"priority_at": "INTEGER", "slug": "TEXT"},
     "meta": {"trailer": "TEXT"},  # NULL = pas encore cherchée, "" = aucune
 }

@@ -149,9 +149,12 @@ Chacun choisit sa langue dans **Mon compte** (serveur) ou **Réglages** (agent) 
 | Donnée | Protection |
 |--------|------------|
 | Mots de passe | hash Werkzeug |
+| Double authentification (facultative, serveur et agent) | TOTP, secret chiffré (Fernet), codes de secours hachés, chaque code ne sert qu'une fois |
 | Clés API (Radarr, Sonarr, qBittorrent, Seerr, TMDB), jeton d'agent | chiffrement Fernet, clé dans `config/.secret` (ou `SECRET_KEY`) |
 | Jetons d'agent côté serveur | stockés hachés (SHA-256) |
 | Torrents | `private=1` + `source=potarr` : essaim séparé, pas de DHT ni PEX, jamais mélangé à un tracker privé existant |
+
+**Téléphone et codes de secours perdus ?** Un membre demande à l'admin (Administration → Membres → Retirer la 2FA). L'admin lance `docker exec potarr-server python -m app.reset_2fa <identifiant>`. Pour un agent : `docker exec potarr-agent python -m app.reset_2fa && docker restart potarr-agent`.
 
 Les routes d'installation se verrouillent après la première configuration. Suspendre un membre coupe immédiatement son indexer, son accès au tracker et ses tâches.
 

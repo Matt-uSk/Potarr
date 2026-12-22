@@ -9,7 +9,7 @@ from urllib.parse import quote
 from flask import Blueprint, current_app, jsonify, request, send_from_directory, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import core, db, ratelimit, security, tmdb, updates
+from . import core, db, ratelimit, security, tmdb, totp, updates
 
 bp = Blueprint("web", __name__)
 
@@ -133,6 +133,11 @@ def login():
     current_app.guesses.give_back(ip)
     if row["banned"]:
         return jsonify(error="Compte suspendu"), 403
+    if row["totp_secret"] and not str(data.get("code") or "").strip():
+        return jsonify(ok=False, totp=True)  # mot de passe bon : la page demande le code
+    refused = security.second_factor(row, data.get("code"))
+    if refused:
+        return jsonify(error=refused[0], totp=True), refused[1]
     security.start_session(row)
     return jsonify(ok=True)
 
@@ -377,6 +382,7 @@ def account():
     ).fetchone()
     return jsonify(
         username=u["username"], is_admin=bool(u["is_admin"]),
+        totp=bool(u["totp_secret"]), recovery_left=len(json.loads(u["totp_recovery"] or "[]")),
         torznab={"url": f"{public}/torznab", "api_key": u["torznab_key"]},
         agent={"name": u["agent_name"], "version": u["agent_version"], "seen_at": u["agent_seen_at"], "online": core.agent_online(u),
                "status": _status(u), "registered": bool(u["agent_token_hash"]),
@@ -409,14 +415,76 @@ def set_prefs():
 @security.login_required
 def change_password():
     data = request.get_json(silent=True) or {}
-    if not check_password_hash(request.user["password_hash"], data.get("current") or ""):
-        return jsonify(error="Mot de passe actuel incorrect"), 403
+    refused = _reauth({"password": data.get("current")}, False)
+    if refused:
+        return jsonify(error=refused[0]), refused[1]
     if len(data.get("new") or "") < 10:
         return jsonify(error="Nouveau mot de passe : 10 caractères minimum"), 400
     db.get().execute("UPDATE users SET password_hash=? WHERE id=?",
                      (generate_password_hash(data["new"]), request.user["id"]))
     security.start_session(db.get().execute("SELECT * FROM users WHERE id=?", (request.user["id"],)).fetchone())
     return jsonify(ok=True)
+
+
+def _reauth(data, with_code):
+    """Password (and code) again before touching 2FA: an open session is not enough."""
+    ip = request.remote_addr
+    wait = current_app.guesses.take(ip)
+    if wait:
+        return ratelimit.message(wait), 429
+    if not check_password_hash(request.user["password_hash"], str(data.get("password") or "")):
+        return "Mot de passe actuel incorrect", 403
+    current_app.guesses.give_back(ip)
+    return security.second_factor(request.user, data.get("code")) if with_code else None
+
+
+def _refresh_session():
+    security.start_session(db.get().execute("SELECT * FROM users WHERE id=?", (request.user["id"],)).fetchone())
+
+
+@bp.post("/api/account/2fa/start")
+@security.login_required
+def totp_start():
+    if request.user["totp_secret"]:
+        return jsonify(error="La double authentification est déjà active"), 400
+    refused = _reauth(request.get_json(silent=True) or {}, False)
+    if refused:
+        return jsonify(error=refused[0]), refused[1]
+    secret = totp.new_secret()
+    db.get().execute("UPDATE users SET totp_pending=? WHERE id=?", (security.encrypt(secret), request.user["id"]))
+    return jsonify(ok=True, **totp.enrolment(secret, request.user["username"], db.setting(db.get(), "server_name") or "potarr"))
+
+
+@bp.post("/api/account/2fa/enable")
+@security.login_required
+def totp_enable():
+    pending = security.decrypt(request.user["totp_pending"] or "")
+    if request.user["totp_secret"] or not pending:
+        return jsonify(error="Recommence depuis le début"), 400
+    step = totp.match(pending, (request.get_json(silent=True) or {}).get("code"))
+    if not step:
+        return jsonify(error="Code incorrect : vérifie aussi que l'heure du téléphone et du serveur est juste"), 400
+    codes, hashes = totp.new_recovery()
+    db.get().execute("UPDATE users SET totp_secret=?, totp_pending=NULL, totp_last=?, totp_recovery=? WHERE id=?",
+                     (security.encrypt(pending), step, json.dumps(hashes), request.user["id"]))
+    _refresh_session()
+    return jsonify(ok=True, recovery=codes)
+
+
+@bp.post("/api/account/2fa/disable")
+@security.login_required
+def totp_disable():
+    refused = _reauth(request.get_json(silent=True) or {}, True)
+    if refused:
+        return jsonify(error=refused[0]), refused[1]
+    _clear_totp(request.user["id"])
+    _refresh_session()
+    return jsonify(ok=True)
+
+
+def _clear_totp(uid):
+    return db.get().execute("UPDATE users SET totp_secret=NULL, totp_recovery=NULL, totp_pending=NULL, totp_last=0 "
+                            "WHERE id=?", (uid,)).rowcount
 
 
 @bp.post("/api/account/rotate-torznab")
@@ -441,7 +509,7 @@ def admin_overview():
         st = _status(u)
         users.append({
             "id": u["id"], "username": u["username"], "is_admin": bool(u["is_admin"]),
-            "banned": bool(u["banned"]), "agent_name": u["agent_name"], "agent_version": u["agent_version"],
+            "banned": bool(u["banned"]), "totp": bool(u["totp_secret"]), "agent_name": u["agent_name"], "agent_version": u["agent_version"],
             "agent_seen_at": u["agent_seen_at"],
             "online": core.agent_online(u),
             "services": st.get("services") or {}, "errors": st.get("errors") or [],
@@ -503,6 +571,17 @@ def ban(uid):
         current_app.swarms.drop_user(uid)
         conn.execute("UPDATE jobs SET state='failed', detail='membre suspendu' "
                      "WHERE user_id=? AND state IN ('queued','taken')", (uid,))
+    return jsonify(ok=True)
+
+
+@bp.post("/api/admin/users/<int:uid>/reset-2fa")
+@security.admin_required
+def reset_2fa(uid):
+    """A member lost their phone and their recovery codes."""
+    if uid == request.user["id"]:
+        return jsonify(error="Pour ton propre compte, passe par Mon compte"), 400
+    if not _clear_totp(uid):
+        return jsonify(error="Utilisateur inconnu"), 404
     return jsonify(ok=True)
 
 
