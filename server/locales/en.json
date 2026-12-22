@@ -318,5 +318,10 @@
   "potarr est gratuit. S'il te rend service, tu peux offrir un café à son auteur.": "potarr is free. If it helps you, you can buy its author a coffee.",
   "Version du serveur": "Server version",
   "Version de ton agent": "Your agent's version",
-  "Invitations": "Invites"
+  "Invitations": "Invites",
+  "v{v} disponible": "v{v} available",
+  "à jour": "up to date",
+  "Mise à jour v{v}": "Update v{v}",
+  "Pour mettre à jour, dans le dossier du docker-compose.yml :": "To update, in the folder of your docker-compose.yml:",
+  "Agent à mettre à jour": "Agent update available"
 }

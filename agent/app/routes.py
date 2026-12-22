@@ -7,7 +7,7 @@ from functools import wraps
 from flask import Blueprint, current_app, jsonify, request, send_from_directory, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import arr, ratelimit
+from . import arr, ratelimit, updates
 from .config import Settings
 from .qbit import SHARE_ACTION_DELETE_FILES, Qbit, QbitError
 from .seerr import Seerr, SeerrError
@@ -252,6 +252,12 @@ def logout():
 
 
 # -------------------------------------------------------------- dashboard
+@bp.get("/api/update")
+@login_required
+def update():
+    return jsonify(agent=updates.check(current_app.version)[0])
+
+
 @bp.get("/api/status")
 @login_required
 def status():

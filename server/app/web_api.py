@@ -8,7 +8,7 @@ import time
 from flask import Blueprint, current_app, jsonify, request, send_from_directory, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import db, ratelimit, security, tmdb
+from . import db, ratelimit, security, tmdb, updates
 
 bp = Blueprint("web", __name__)
 
@@ -30,6 +30,14 @@ def poster(name):
         return "", 404
     # nom stable par titre : le navigateur peut le garder longtemps
     return send_from_directory(tmdb.POSTER_DIR, name, max_age=30 * 86400)
+
+
+@bp.get("/api/update")
+@security.login_required
+def update():
+    """The server's own state is for the admin; everyone gets their agent's."""
+    server, agent = updates.check(current_app.version, request.user["agent_version"])
+    return jsonify(server=server if request.user["is_admin"] else None, agent=agent)
 
 
 # ---------------------------------------------------------------- setup

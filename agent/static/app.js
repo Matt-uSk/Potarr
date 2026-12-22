@@ -98,6 +98,7 @@ async function boot() {
   if (!st.authenticated) return login();
   nav.hidden = false;
   show(location.hash.slice(1) || "home");
+  checkUpdate();
 }
 
 function login() {
@@ -114,7 +115,7 @@ function login() {
   };
   $("#go").onclick = go; onEnter($("#p"), go); $("#u").focus();
 }
-$("#logout").onclick = async () => { await api("/api/logout", { method: "POST" }); location.hash = ""; boot(); };
+$("#logout").onclick = async () => { await api("/api/logout", { method: "POST" }); UPD = {}; $("#upd").hidden = true; location.hash = ""; boot(); };
 
 /* ------------------------------------------------------------- assistant */
 function wizard() {
@@ -323,15 +324,30 @@ function bindTabs(page, onTab) {
   };
   btns.forEach((b) => (b.onclick = () => go(b.dataset.tabgo)));
   go(location.hash.slice(1).split("/")[1]);
+  showUpdate();
 }
+/* Mise à jour : "0.3.8" = disponible, "" = à jour, null = inconnu (GitHub injoignable, ou vérification coupée). */
+let UPD = {};
+const updPill = (k) => (UPD[k] ? `<span class="pill wait">${t("v{v} disponible", { v: esc(UPD[k]) })}</span>` : UPD[k] === "" ? `<span class="pill on">${t("à jour")}</span>` : "");
+function showUpdate() {
+  app.querySelectorAll("[data-upd]").forEach((el) => (el.innerHTML = updPill(el.dataset.upd)));
+  const how = $("#upd-how");
+  if (how) how.hidden = ![...app.querySelectorAll("[data-upd]")].some((el) => UPD[el.dataset.upd]);
+  const which = UPD.agent ? "agent" : "";
+  $("#upd").hidden = !which;
+  if (which) { $("#upd").textContent = t("Mise à jour v{v}", { v: UPD.agent }); $("#upd").onclick = () => show("settings/info"); }
+}
+const checkUpdate = () => api("/api/update").then((r) => { UPD = r; showUpdate(); }).catch(() => {});
 const REPO = "https://github.com/Matt-uSk/potarr";
 const infoCard = (versions) => {
   const link = (label, url, text) => `<li><span>${label}</span><a href="${url}" target="_blank" rel="noopener">${text} ↗</a></li>`;
   return `<section class="card" data-tab="info" id="info"><h2>${t("Informations")}</h2><ul class="list">
-    ${versions.map(([label, v]) => `<li><span>${label}</span><span class="ver">v${esc(v || "?")}</span></li>`).join("")}
-    ${link(t("Nouveautés"), `${REPO}/blob/main/CHANGELOG.md`, "Changelog")}
+    ${versions.map(([label, v, k]) => `<li><span>${label}</span><span class="row tight"><span data-upd="${k}">${updPill(k)}</span><span class="ver">v${esc(v || "?")}</span></span></li>`).join("")}
+    ${link(t("Nouveautés"), `${REPO}/releases`, "GitHub Releases")}
     ${link(t("Code source"), REPO, "GitHub")}
     ${link(t("Soutenir le projet"), "https://ko-fi.com/mattusk", "Ko-fi")}</ul>
+    <div id="upd-how" hidden><p class="small muted">${t("Pour mettre à jour, dans le dossier du docker-compose.yml :")}</p>
+      <div class="keybox"><span class="mono">docker compose pull && docker compose up -d</span><button class="sm" data-copy="docker compose pull && docker compose up -d">${t("Copier")}</button></div></div>
     <p class="small muted">${t("potarr est gratuit. S'il te rend service, tu peux offrir un café à son auteur.")}</p></section>`;
 };
 
@@ -467,12 +483,13 @@ views.settings = async () => {
     <section class="card" data-tab="sharing"><h2>${t("Chemins")}</h2>
       <p class="small muted">${t("Seulement si qBittorrent voit tes fichiers sous un autre chemin que l'agent.")}</p>
       <div class="grid2"><label>${t("Chemin côté agent")}<input id="mf" value="${esc(m.from || "")}"></label><label>${t("Chemin côté qBittorrent")}<input id="mt" value="${esc(m.to || "")}"></label></div></section>
-    ${infoCard([[t("Version de l'agent"), $("#ver").textContent.slice(1)]])}
+    ${infoCard([[t("Version de l'agent"), $("#ver").textContent.slice(1), "agent"]])}
     <div id="savebar"><p class="err" id="e"></p><div class="row"><button class="primary" id="save">${t("Enregistrer")}</button><span id="ok" class="small ok"></span></div></div>`;
   // Les connexions s'enregistrent une par une, après leur test ; un seul bouton vaut pour les autres onglets.
   bindTabs("settings", (id) => { $("#savebar").hidden = id === "connections" || id === "info"; });
   $("#lang").onchange = async (e) => { await setLang(e.target.value); show("settings/general"); };
   bindConnections(status);
+  bindCopy();
   $("#stest").onclick = async () => {
     $("#sres").className = "small muted"; $("#sres").textContent = t("Test…");
     const r = await api("/api/seerr/test", { method: "POST", body: { url: $("#surl").value.trim(), api_key: $("#skey").value } });

@@ -114,6 +114,8 @@ services:
 
 Ouvre le port 7676 une fois, crée le compte admin, indique l'adresse publique en HTTPS et (en option) une clé TMDB, puis crée des codes d'invitation dans **Administration**. Pour partager ta propre bibliothèque, installe aussi un agent et laisse le code d'invitation vide.
 
+**Mises à jour** : l'interface prévient quand une nouvelle version est sortie (demande à GitHub, toutes les 6 heures au plus). Pour couper cette vérification, ajoute `UPDATE_CHECK=0` à `environment`.
+
 Guide complet : [server/README.md](server/README.md).
 
 ### Mettre à jour

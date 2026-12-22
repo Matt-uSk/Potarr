@@ -275,5 +275,9 @@
   "Version de l'agent": "Agent version",
   "Partage": "Sharing",
   "Ajouts": "Adding",
-  "Général": "General"
+  "Général": "General",
+  "v{v} disponible": "v{v} available",
+  "à jour": "up to date",
+  "Mise à jour v{v}": "Update v{v}",
+  "Pour mettre à jour, dans le dossier du docker-compose.yml :": "To update, in the folder of your docker-compose.yml:"
 }

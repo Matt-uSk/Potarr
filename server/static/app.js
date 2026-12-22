@@ -128,6 +128,7 @@ async function boot() {
   $("#nav-agent").hidden = !me.user.agent_url;
   if (me.user.agent_url) $("#nav-agent").href = me.user.agent_url;
   show(location.hash.slice(1) || "catalog");
+  checkUpdate();
 }
 
 function login() {
@@ -149,7 +150,7 @@ function login() {
   };
   $("#go").onclick = go; onEnter($("#p"), go); $("#u").focus();
 }
-$("#logout").onclick = async () => { await api("/api/logout", { method: "POST" }); location.hash = ""; boot(); };
+$("#logout").onclick = async () => { await api("/api/logout", { method: "POST" }); UPD = {}; $("#upd").hidden = true; location.hash = ""; boot(); };
 
 /* --------------------------------------------------------- assistant admin */
 function setupWizard() {
@@ -233,15 +234,30 @@ function bindTabs(page, onTab) {
   };
   btns.forEach((b) => (b.onclick = () => go(b.dataset.tabgo)));
   go(location.hash.slice(1).split("/")[1]);
+  showUpdate();
 }
+/* Mise à jour : "0.3.8" = disponible, "" = à jour, null = inconnu (GitHub injoignable, ou vérification coupée). */
+let UPD = {};
+const updPill = (k) => (UPD[k] ? `<span class="pill wait">${t("v{v} disponible", { v: esc(UPD[k]) })}</span>` : UPD[k] === "" ? `<span class="pill on">${t("à jour")}</span>` : "");
+function showUpdate() {
+  app.querySelectorAll("[data-upd]").forEach((el) => (el.innerHTML = updPill(el.dataset.upd)));
+  const how = $("#upd-how");
+  if (how) how.hidden = ![...app.querySelectorAll("[data-upd]")].some((el) => UPD[el.dataset.upd]);
+  const which = UPD.server ? "server" : UPD.agent ? "agent" : "";
+  $("#upd").hidden = !which;
+  if (which) { $("#upd").textContent = which === "server" ? t("Mise à jour v{v}", { v: UPD.server }) : t("Agent à mettre à jour"); $("#upd").onclick = () => show(which === "server" ? "admin/info" : "account/info"); }
+}
+const checkUpdate = () => api("/api/update").then((r) => { UPD = r; showUpdate(); }).catch(() => {});
 const REPO = "https://github.com/Matt-uSk/potarr";
 const infoCard = (versions) => {
   const link = (label, url, text) => `<li><span>${label}</span><a href="${url}" target="_blank" rel="noopener">${text} ↗</a></li>`;
   return `<section class="card" data-tab="info" id="info"><h2>${t("Informations")}</h2><ul class="list">
-    ${versions.map(([label, v]) => `<li><span>${label}</span><span class="ver">v${esc(v || "?")}</span></li>`).join("")}
-    ${link(t("Nouveautés"), `${REPO}/blob/main/CHANGELOG.md`, "Changelog")}
+    ${versions.map(([label, v, k]) => `<li><span>${label}</span><span class="row tight"><span data-upd="${k}">${updPill(k)}</span><span class="ver">v${esc(v || "?")}</span></span></li>`).join("")}
+    ${link(t("Nouveautés"), `${REPO}/releases`, "GitHub Releases")}
     ${link(t("Code source"), REPO, "GitHub")}
     ${link(t("Soutenir le projet"), "https://ko-fi.com/mattusk", "Ko-fi")}</ul>
+    <div id="upd-how" hidden><p class="small muted">${t("Pour mettre à jour, dans le dossier du docker-compose.yml :")}</p>
+      <div class="keybox"><span class="mono">docker compose pull && docker compose up -d</span><button class="sm" data-copy="docker compose pull && docker compose up -d">${t("Copier")}</button></div></div>
     <p class="small muted">${t("potarr est gratuit. S'il te rend service, tu peux offrir un café à son auteur.")}</p></section>`;
 };
 
@@ -558,7 +574,7 @@ views.account = async () => {
       <p class="err" id="pwe"></p>
       <button class="sm" id="pwgo">${t("Changer le mot de passe")}</button>
     </section>
-    ${infoCard([[t("Version du serveur"), ME?.version], ...(a.agent.version ? [[t("Version de ton agent"), a.agent.version]] : [])])}`;
+    ${infoCard([[t("Version du serveur"), ME?.version, "server"], ...(a.agent.version ? [[t("Version de ton agent"), a.agent.version, "agent"]] : [])])}`;
   $("#show-recent").onchange = async (e) => {
     const on = e.target.checked;
     try { await api("/api/account/prefs", { method: "POST", body: { show_recent: on } }); ME.user.show_recent = on; }
@@ -635,7 +651,7 @@ views.admin = async () => {
       <p class="err" id="s-e"></p>
       <div class="row tight"><button class="primary" id="s-go">${t("Enregistrer")}</button><button class="sm" id="s-test">${t("Tester TMDB")}</button><button class="sm" id="s-refresh">${t("Rafraîchir les fiches")}</button><span class="small" id="s-res"></span></div>
     </section>
-    ${infoCard([[t("Version du serveur"), ME?.version]])}`;
+    ${infoCard([[t("Version du serveur"), ME?.version, "server"]])}`;
   bindTabs("admin");
   bindCopy();
   $("#inv-go").onclick = async () => {

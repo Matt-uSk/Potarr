@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.3.8
+- Vérification des mises à jour : une pastille en haut de page prévient quand une nouvelle version est sortie, et l'onglet « Informations » donne la commande à lancer
+- Sur le serveur, l'admin est prévenu pour le serveur, chaque membre pour son propre agent
+- La vérification interroge GitHub toutes les 6 heures au plus ; `UPDATE_CHECK=0` dans le `docker-compose.yml` la coupe
+- « Nouveautés » ouvre la page des versions sur GitHub
+
 ## v0.3.7
 - Réglages rangés en onglets : « Mon compte » et « Administration » sur le serveur, « Réglages » sur l'agent
 - Nouvel onglet « Informations » des deux côtés : version, changelog, GitHub et Ko-fi

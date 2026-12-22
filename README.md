@@ -114,6 +114,8 @@ services:
 
 Open port 7676 once, create the admin account, set the public HTTPS address and (optionally) a TMDB key, then create invite codes in **Admin**. The host shares their own library by installing an agent too and leaving the invite code empty.
 
+**Updates**: the interface tells you when a new version is out (it asks GitHub, every 6 hours at most). To turn this off, add `UPDATE_CHECK=0` to `environment`.
+
 Full guide: [server/README.md](server/README.md) (French).
 
 ### Update
