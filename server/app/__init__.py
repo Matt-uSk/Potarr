@@ -11,11 +11,12 @@ from flask.sessions import SecureCookieSessionInterface
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from . import db
+from .passkeys import Challenges
 from .ratelimit import Limiter
 from .tmdb import Enricher
 from .tracker import Swarms
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 
 
 SECURITY_HEADERS = {
@@ -84,6 +85,7 @@ def create_app() -> Flask:
     app.trusted_hops = hops
     app.session_interface = SessionInterface()
     app.guesses = Limiter()
+    app.challenges = Challenges()
     app.codes = Limiter()  # codes à 6 chiffres : par compte, quelle que soit l'adresse IP
 
     @app.before_request
@@ -130,11 +132,12 @@ def create_app() -> Flask:
         threading.Thread(target=detect_wan, daemon=True).start()
 
     from .agent_api import bp as agent_bp
+    from .passkeys import bp as passkeys_bp
     from .torznab import bp as torznab_bp
     from .tracker import bp as tracker_bp
     from .web_api import bp as web_bp
 
-    for bp in (web_bp, agent_bp, torznab_bp, tracker_bp):
+    for bp in (web_bp, agent_bp, torznab_bp, tracker_bp, passkeys_bp):
         app.register_blueprint(bp)
 
     with app.app_context():

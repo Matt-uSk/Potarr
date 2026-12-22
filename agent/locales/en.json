@@ -317,5 +317,11 @@
   "Code incorrect : vérifie aussi que l'heure du téléphone et du serveur est juste": "Wrong code: also check that the clock is right on your phone and on the server",
   "Pour ton propre compte, passe par Mon compte": "For your own account, use My account",
   "Elle protège cet agent ; le site du serveur a la sienne, à part.": "It protects this agent; the server's site has its own, separately.",
-  "Code de double authentification du serveur": "Server two-factor code"
+  "Code de double authentification du serveur": "Server two-factor code",
+  "Les passkeys demandent que l'adresse publique du serveur soit un nom de domaine en HTTPS": "Passkeys need the server's public address to be a domain name over HTTPS",
+  "Demande expirée : réessaie": "Request expired: try again",
+  "Passkey refusée": "Passkey refused",
+  "Passkey déjà enregistrée, ou limite de 10 atteinte": "Passkey already registered, or limit of 10 reached",
+  "Passkey inconnue": "Unknown passkey",
+  "Passkey refusée ou retirée de ce compte": "Passkey refused, or removed from this account"
 }

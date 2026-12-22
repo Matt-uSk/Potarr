@@ -33,6 +33,19 @@ CREATE TABLE IF NOT EXISTS users (
   created_at INTEGER NOT NULL
 );
 
+-- Passkeys de connexion (WebAuthn). users.passkey, elle, est la clé du tracker.
+CREATE TABLE IF NOT EXISTS webauthn_keys (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  rp_id TEXT NOT NULL,
+  credential_id TEXT UNIQUE NOT NULL,
+  public_key TEXT NOT NULL,
+  sign_count INTEGER NOT NULL DEFAULT 0,
+  name TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  last_used_at INTEGER
+);
+
 CREATE TABLE IF NOT EXISTS invites (
   code TEXT PRIMARY KEY,
   note TEXT,
@@ -143,7 +156,8 @@ def connect() -> sqlite3.Connection:
 MIGRATIONS = {
     "users": {"agent_url": "TEXT", "lang": "TEXT", "show_recent": "INTEGER", "seerr_url": "TEXT",
               "radarr_url": "TEXT", "sonarr_url": "TEXT", "totp_secret": "TEXT", "totp_pending": "TEXT",
-              "totp_recovery": "TEXT", "totp_last": "INTEGER NOT NULL DEFAULT 0"},
+              "totp_recovery": "TEXT", "totp_last": "INTEGER NOT NULL DEFAULT 0",
+              "webauthn_id": "TEXT", "session_salt": "TEXT"},
     "items": {"priority_at": "INTEGER", "slug": "TEXT"},
     "meta": {"trailer": "TEXT"},  # NULL = pas encore cherchée, "" = aucune
 }

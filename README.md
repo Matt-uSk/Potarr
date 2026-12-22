@@ -150,6 +150,7 @@ Each user picks their language in **My account** (server) or **Settings** (agent
 |------|------------|
 | Passwords | Werkzeug hash |
 | Two-factor authentication (optional, server and agent) | TOTP, encrypted secret (Fernet), hashed recovery codes, each code works once |
+| Passkeys (optional, server) | WebAuthn, biometrics or PIN required, bound to the public HTTPS address; only the public key is stored |
 | API keys (Radarr, Sonarr, qBittorrent, Seerr, TMDB), agent token | Fernet encryption, key in `config/.secret` (or `SECRET_KEY`) |
 | Agent tokens on the server | stored hashed (SHA-256) |
 | Torrents | `private=1` + `source=potarr`: a separate swarm, no DHT/PEX, never mixed with an existing private tracker |

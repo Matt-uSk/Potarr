@@ -133,3 +133,9 @@ La double authentification est déjà active
 Recommence depuis le début
 Code incorrect : vérifie aussi que l'heure du téléphone et du serveur est juste
 Pour ton propre compte, passe par Mon compte
+Les passkeys demandent que l'adresse publique du serveur soit un nom de domaine en HTTPS
+Demande expirée : réessaie
+Passkey refusée
+Passkey déjà enregistrée, ou limite de 10 atteinte
+Passkey inconnue
+Passkey refusée ou retirée de ce compte

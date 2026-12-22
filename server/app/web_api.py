@@ -9,7 +9,7 @@ from urllib.parse import quote
 from flask import Blueprint, current_app, jsonify, request, send_from_directory, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import core, db, ratelimit, security, tmdb, totp, updates
+from . import core, db, passkeys, ratelimit, security, tmdb, totp, updates
 
 bp = Blueprint("web", __name__)
 
@@ -53,6 +53,8 @@ def me():
             "show_recent": user["show_recent"] != 0,
         },
         server_name=db.setting(db.get(), "server_name", "potarr"),
+        # adresse où les passkeys marchent (la page masque le bouton ailleurs)
+        passkey_origin=(passkeys.site() or (None, None))[1],
     )
 
 
@@ -383,6 +385,7 @@ def account():
     return jsonify(
         username=u["username"], is_admin=bool(u["is_admin"]),
         totp=bool(u["totp_secret"]), recovery_left=len(json.loads(u["totp_recovery"] or "[]")),
+        passkeys=passkeys.listing(u["id"]),
         torznab={"url": f"{public}/torznab", "api_key": u["torznab_key"]},
         agent={"name": u["agent_name"], "version": u["agent_version"], "seen_at": u["agent_seen_at"], "online": core.agent_online(u),
                "status": _status(u), "registered": bool(u["agent_token_hash"]),
@@ -415,7 +418,7 @@ def set_prefs():
 @security.login_required
 def change_password():
     data = request.get_json(silent=True) or {}
-    refused = _reauth({"password": data.get("current")}, False)
+    refused = security.reauth({"password": data.get("current")}, False)
     if refused:
         return jsonify(error=refused[0]), refused[1]
     if len(data.get("new") or "") < 10:
@@ -426,28 +429,12 @@ def change_password():
     return jsonify(ok=True)
 
 
-def _reauth(data, with_code):
-    """Password (and code) again before touching 2FA: an open session is not enough."""
-    ip = request.remote_addr
-    wait = current_app.guesses.take(ip)
-    if wait:
-        return ratelimit.message(wait), 429
-    if not check_password_hash(request.user["password_hash"], str(data.get("password") or "")):
-        return "Mot de passe actuel incorrect", 403
-    current_app.guesses.give_back(ip)
-    return security.second_factor(request.user, data.get("code")) if with_code else None
-
-
-def _refresh_session():
-    security.start_session(db.get().execute("SELECT * FROM users WHERE id=?", (request.user["id"],)).fetchone())
-
-
 @bp.post("/api/account/2fa/start")
 @security.login_required
 def totp_start():
     if request.user["totp_secret"]:
         return jsonify(error="La double authentification est déjà active"), 400
-    refused = _reauth(request.get_json(silent=True) or {}, False)
+    refused = security.reauth(request.get_json(silent=True) or {}, False)
     if refused:
         return jsonify(error=refused[0]), refused[1]
     secret = totp.new_secret()
@@ -467,18 +454,18 @@ def totp_enable():
     codes, hashes = totp.new_recovery()
     db.get().execute("UPDATE users SET totp_secret=?, totp_pending=NULL, totp_last=?, totp_recovery=? WHERE id=?",
                      (security.encrypt(pending), step, json.dumps(hashes), request.user["id"]))
-    _refresh_session()
+    security.refresh_session(request.user["id"])
     return jsonify(ok=True, recovery=codes)
 
 
 @bp.post("/api/account/2fa/disable")
 @security.login_required
 def totp_disable():
-    refused = _reauth(request.get_json(silent=True) or {}, True)
+    refused = security.reauth(request.get_json(silent=True) or {}, True)
     if refused:
         return jsonify(error=refused[0]), refused[1]
     _clear_totp(request.user["id"])
-    _refresh_session()
+    security.refresh_session(request.user["id"])
     return jsonify(ok=True)
 
 

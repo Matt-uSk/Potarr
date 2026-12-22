@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.5.0
+- Serveur : connexion par passkey (Touch ID, Face ID, Windows Hello, clé de sécurité, gestionnaire de mots de passe), à ajouter dans Mon compte → Sécurité
+- Une passkey remplace le mot de passe et le code à 6 chiffres ; le mot de passe reste valable en secours
+- En retirer une ferme les autres sessions ouvertes
+- Demande que l'adresse publique du serveur soit un nom de domaine en HTTPS
+
 ## v0.4.0
 - Double authentification (facultative) sur le site du serveur et sur l'agent : code à 6 chiffres d'une application, QR code, 8 codes de secours à usage unique
 - Le code est aussi demandé pour rattacher un agent à un compte existant

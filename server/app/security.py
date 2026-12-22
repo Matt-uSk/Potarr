@@ -8,6 +8,7 @@ from functools import wraps
 
 from cryptography.fernet import Fernet, InvalidToken
 from flask import current_app, jsonify, request, session
+from werkzeug.security import check_password_hash
 
 from . import db, ratelimit, totp
 
@@ -54,7 +55,7 @@ def configured() -> bool:
 
 
 def _fingerprint(row) -> str:
-    return hash_token(row["password_hash"] + (row["totp_secret"] or ""))[:16]
+    return hash_token(row["password_hash"] + (row["totp_secret"] or "") + (row["session_salt"] or ""))[:16]
 
 
 def start_session(row):
@@ -98,6 +99,23 @@ def second_factor(row, code):
         return "Code incorrect", 401
     current_app.codes.give_back(row["id"])
     return None
+
+
+def reauth(data, with_code):
+    """Password (and code) again before touching sign-in methods: an open session is not enough."""
+    ip = request.remote_addr
+    wait = current_app.guesses.take(ip)
+    if wait:
+        return ratelimit.message(wait), 429
+    if not check_password_hash(request.user["password_hash"], str(data.get("password") or "")):
+        return "Mot de passe actuel incorrect", 403
+    current_app.guesses.give_back(ip)
+    return second_factor(request.user, data.get("code")) if with_code else None
+
+
+def refresh_session(uid):
+    """After a change that closes every session: keep this one."""
+    start_session(db.get().execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone())
 
 
 def login_required(fn):

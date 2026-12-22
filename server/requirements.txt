@@ -3,3 +3,4 @@ gunicorn>=22
 requests>=2.31
 cryptography>=42
 segno>=1.6
+webauthn>=3,<4

@@ -178,6 +178,56 @@ function bindLogin() {
   };
   $("#go").onclick = go; onEnter($("#p"), go); $("#u").focus();
 }
+/* Passkeys (WebAuthn) : Touch ID, Face ID, Windows Hello, clé de sécurité, gestionnaire de mots de passe. */
+const passkeysHere = () => !!window.PublicKeyCredential && !!ME?.passkey_origin && ME.passkey_origin === location.origin;
+const fromB64 = (x) => Uint8Array.from(atob(x.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+const toB64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const sameKey = (list) => (list || []).map((c) => ({ ...c, id: fromB64(c.id) }));
+async function passkeyCreate(o) {
+  const c = await navigator.credentials.create({ publicKey: { ...o, challenge: fromB64(o.challenge), user: { ...o.user, id: fromB64(o.user.id) }, excludeCredentials: sameKey(o.excludeCredentials) } });
+  return { id: c.id, rawId: toB64(c.rawId), type: c.type, response: { clientDataJSON: toB64(c.response.clientDataJSON), attestationObject: toB64(c.response.attestationObject) } };
+}
+async function passkeyGet(o) {
+  const c = await navigator.credentials.get({ publicKey: { ...o, challenge: fromB64(o.challenge), allowCredentials: sameKey(o.allowCredentials) } }), r = c.response;
+  return { id: c.id, rawId: toB64(c.rawId), type: c.type, response: { clientDataJSON: toB64(r.clientDataJSON), authenticatorData: toB64(r.authenticatorData), signature: toB64(r.signature), userHandle: r.userHandle ? toB64(r.userHandle) : null } };
+}
+const passkeyError = (e) => e.name === "NotAllowedError" || e.name === "AbortError" ? t("Annulé, ou aucune passkey pour ce site sur cet appareil.") : e.name === "InvalidStateError" ? t("Cet appareil a déjà une passkey pour ton compte.") : e.message;
+const deviceName = () => { const u = navigator.userAgent; return /iPhone/.test(u) ? "iPhone" : /iPad/.test(u) || (/Mac/.test(u) && navigator.maxTouchPoints > 1) ? "iPad" : /Android/.test(u) ? "Android" : /Mac/.test(u) ? "Mac" : /Windows/.test(u) ? "Windows" : /Linux/.test(u) ? "Linux" : ""; };
+const passkeyCard = (a) => `<section class="card" data-tab="security" id="passkeys"><h2>${t("Passkeys")}</h2>
+  <p class="small muted">${t("Connecte-toi avec Touch ID, Face ID, Windows Hello ou une clé de sécurité, sans mot de passe ni code. Ton mot de passe reste valable en secours.")}</p>
+  <ul class="list">${a.passkeys.map((k) => `<li><div><b>${esc(k.name)}</b>${k.usable ? "" : ` <span class="pill off">${t("ancienne adresse du serveur")}</span>`}<div class="meta">${t("ajoutée {when}", { when: ago(k.created_at) })} · ${k.last_used_at ? t("utilisée {when}", { when: ago(k.last_used_at) }) : t("jamais utilisée")}</div></div><button class="sm danger" data-pk="${k.id}" data-name="${esc(k.name)}">${t("Retirer")}</button></li>`).join("")}</ul>
+  ${passkeysHere() ? `<div class="grid2"><label>${t("Nom de l'appareil")}<input id="pk-name" maxlength="40" value="${esc(deviceName())}"></label>
+    <label>${t("Mot de passe actuel")}<input id="pk-pw" type="password" autocomplete="current-password"></label>
+    ${a.totp ? `<label>${t("Code à 6 chiffres ou code de secours")}<input id="pk-code" autocomplete="one-time-code"></label>` : ""}</div>
+    <button class="primary" id="pk-add">${t("Ajouter une passkey")}</button>`
+    : `<p class="small warn">${ME?.passkey_origin ? t("Pour en ajouter une, ouvre le site par son adresse publique : {url}", { url: esc(ME.passkey_origin) }) : t("Indisponible : l'adresse publique du serveur doit être un nom de domaine en HTTPS.")}</p>`}
+  <p class="err" id="pk-e"></p></section>`;
+function bindPasskeys(refresh) {
+  const fail = (e) => { $("#pk-e").textContent = passkeyError(e); };
+  app.querySelectorAll("[data-pk]").forEach((b) => (b.onclick = () => {
+    if (confirm(t("Retirer la passkey « {name} » ? Tes autres appareils connectés seront déconnectés.", { name: b.dataset.name }))) api(`/api/account/passkeys/${b.dataset.pk}`, { method: "DELETE" }).then(refresh).catch(fail);
+  }));
+  const add = $("#pk-add");
+  if (!add) return;
+  const go = async () => {
+    $("#pk-e").textContent = ""; add.disabled = true;
+    try {
+      const r = await api("/api/account/passkeys/start", { method: "POST", body: { password: $("#pk-pw").value, code: $("#pk-code") ? $("#pk-code").value : undefined } });
+      await api("/api/account/passkeys/finish", { method: "POST", body: { credential: await passkeyCreate(r.options), name: $("#pk-name").value } });
+      return refresh();
+    } catch (e) { fail(e); }
+    add.disabled = false;
+  };
+  add.onclick = go; onEnter($("#pk-pw"), go); if ($("#pk-code")) onEnter($("#pk-code"), go);
+}
+async function passkeyLogin() {
+  $("#e").textContent = "";
+  try {
+    const r = await api("/api/login/passkey/start", { method: "POST" });
+    await api("/api/login/passkey/finish", { method: "POST", body: { credential: await passkeyGet(r.options) } });
+    boot();
+  } catch (e) { $("#e").textContent = passkeyError(e); }
+}
 function login() {
   nav.hidden = true;
   app.innerHTML = `
@@ -187,10 +237,11 @@ function login() {
       <div id="creds"><label>${t("Identifiant")}<input id="u" autocomplete="username"></label>
       <label>${t("Mot de passe")}<input id="p" type="password" autocomplete="current-password"></label></div><div id="second"></div>
       <p class="err" id="e"></p>
-      <button class="primary" id="go">${t("Se connecter")}</button>
+      <div class="row tight"><button class="primary" id="go">${t("Se connecter")}</button>${passkeysHere() ? `<button id="pk-go">${t("Avec une passkey")}</button>` : ""}</div>
     </section>`;
   $("#lang-mini").onchange = async (e) => { await setLang(e.target.value); login(); };
   bindLogin();
+  if ($("#pk-go")) $("#pk-go").onclick = passkeyLogin;
 }
 $("#logout").onclick = async () => { await api("/api/logout", { method: "POST" }); UPD = {}; $("#upd").hidden = true; location.hash = ""; boot(); };
 
@@ -622,6 +673,7 @@ views.account = async () => {
       <p class="err" id="pwe"></p>
       <button class="sm" id="pwgo">${t("Changer le mot de passe")}</button>
     </section>
+    ${passkeyCard(a)}
     ${totpCard(a.totp, a.recovery_left, t("Elle protège ce site ; ton agent a la sienne, à part."))}
     ${infoCard([[t("Version du serveur"), ME?.version, "server"], ...(a.agent.version ? [[t("Version de ton agent"), a.agent.version, "agent"]] : [])])}`;
   $("#show-recent").onchange = async (e) => {
@@ -636,6 +688,7 @@ views.account = async () => {
   };
   bindTabs("account");
   bindTotp(a.totp, () => show("account/security"));
+  bindPasskeys(() => show("account/security"));
   bindCopy();
   $("#rot").onclick = async () => {
     if (!confirm(t("Régénérer la clé ? Il faudra la recopier dans Radarr et Sonarr."))) return;

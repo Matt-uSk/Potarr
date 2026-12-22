@@ -150,6 +150,7 @@ Chacun choisit sa langue dans **Mon compte** (serveur) ou **Réglages** (agent) 
 |--------|------------|
 | Mots de passe | hash Werkzeug |
 | Double authentification (facultative, serveur et agent) | TOTP, secret chiffré (Fernet), codes de secours hachés, chaque code ne sert qu'une fois |
+| Passkeys (facultatives, serveur) | WebAuthn, vérification biométrique ou PIN exigée, liées à l'adresse publique en HTTPS ; seule la clé publique est stockée |
 | Clés API (Radarr, Sonarr, qBittorrent, Seerr, TMDB), jeton d'agent | chiffrement Fernet, clé dans `config/.secret` (ou `SECRET_KEY`) |
 | Jetons d'agent côté serveur | stockés hachés (SHA-256) |
 | Torrents | `private=1` + `source=potarr` : essaim séparé, pas de DHT ni PEX, jamais mélangé à un tracker privé existant |
