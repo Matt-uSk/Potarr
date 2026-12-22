@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.1
+- Les boutons Retour et Suivant du navigateur (et le geste du trackpad) marchent partout, sur le serveur comme sur l'agent ; revenir au catalogue retrouve l'endroit où tu étais
+- Chaque fiche a sa propre adresse : elle survit au rechargement et peut s'envoyer à un pote
+
 ## v0.8.0
 - Notes : TMDB sur chaque affiche et chaque fiche, Rotten Tomatoes sur les fiches de films (transmise par Radarr, agent 0.8.0), et tri « Mieux notés » qui tient compte du nombre de votes
 - Casting sous les releases : un clic sur un acteur montre ses autres titres disponibles chez les potes, avec un lien vers sa filmographie TMDB

@@ -127,7 +127,7 @@ async function boot() {
   $("#nav-admin").hidden = !me.user.is_admin;
   $("#nav-agent").hidden = !me.user.agent_url;
   if (me.user.agent_url) $("#nav-agent").href = me.user.agent_url;
-  show(location.hash.slice(1) || "catalog");
+  render(here() || "catalog");
   checkUpdate();
 }
 
@@ -243,7 +243,7 @@ function login() {
   bindLogin();
   if ($("#pk-go")) $("#pk-go").onclick = passkeyLogin;
 }
-$("#logout").onclick = async () => { await api("/api/logout", { method: "POST" }); UPD = {}; $("#upd").hidden = true; location.hash = ""; boot(); };
+$("#logout").onclick = async () => { await api("/api/logout", { method: "POST" }); UPD = {}; $("#upd").hidden = true; history.replaceState(null, "", "/"); boot(); };
 
 /* --------------------------------------------------------- assistant admin */
 function setupWizard() {
@@ -303,15 +303,32 @@ function setupWizard() {
 
 /* ---------------------------------------------------------------- vues */
 const views = {};
-function show(path) {
+/* Chaque page a son adresse (#page/détail) : Retour, Suivant et le rechargement s'y retrouvent.
+   L'historique garde aussi la hauteur de défilement et la page d'où l'on vient. */
+let turn = 0;
+const live = () => { const n = turn; return () => n === turn; };  // faux si une autre page a été ouverte entre-temps
+const here = () => location.hash.slice(1);
+history.scrollRestoration = "manual";
+function render(path, y = 0) {
   let name = path.split("/")[0];
-  if (!views[name] || (name === "admin" && !ME?.user?.is_admin)) name = path = "catalog";
-  location.hash = path;
-  nav.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
-  app.classList.toggle("wide", name === "catalog");
+  if (!views[name] || (name === "admin" && !ME?.user?.is_admin)) { name = path = "catalog"; history.replaceState(history.state, "", `#${path}`); }
+  const n = ++turn;
+  nav.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === (name === "title" || name === "person" ? "catalog" : name)));
+  app.classList.toggle("wide", name === "catalog" || name === "person");
   app.innerHTML = `<p class="muted">${t("Chargement…")}</p>`;
-  views[name]().catch((e) => { if (e.setup || e.raw === "Non authentifié") boot(); else app.innerHTML = `<p class="err">${esc(e.message)}</p>`; });
+  views[name]().then(() => { if (n === turn) scrollTo(0, y); }).catch((e) => {
+    if (n !== turn) return;
+    if (e.setup || e.raw === "Non authentifié") boot(); else app.innerHTML = `<p class="err">${esc(e.message)}</p>`;
+  });
 }
+function show(path, state = {}) {
+  if (path !== here()) {
+    history.replaceState({ ...history.state, y: scrollY }, "");
+    history.pushState({ ...state, prev: here() }, "", `#${path}`);
+  }
+  render(path);
+}
+addEventListener("popstate", (e) => { if (!nav.hidden) render(here() || "catalog", e.state?.y || 0); });
 nav.querySelectorAll("[data-view]").forEach((b) => (b.onclick = () => show(b.dataset.view)));
 
 /* Onglets d'une page : chaque section porte data-tab ; l'adresse (#page/onglet) garde le choix au rechargement. */
@@ -322,7 +339,7 @@ function bindTabs(page, onTab) {
     if (!btns.some((b) => b.dataset.tabgo === id)) id = btns[0].dataset.tabgo;
     btns.forEach((b) => { const on = b.dataset.tabgo === id; b.classList.toggle("active", on); if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
     app.querySelectorAll("[data-tab]").forEach((x) => (x.hidden = x.dataset.tab !== id));
-    history.replaceState(null, "", `#${page}/${id}`);
+    history.replaceState(history.state, "", `#${page}/${id}`);
     if (onTab) onTab(id);
   };
   btns.forEach((b) => (b.onclick = () => go(b.dataset.tabgo)));
@@ -435,7 +452,7 @@ views.catalog = async () => {
       }).join("")}</div>`;
     box.onclick = (e) => {
       const b = e.target.closest("[data-r]");
-      if (b) { clearTimeout(poll); detail(items[+b.dataset.r]); }
+      if (b) { clearTimeout(poll); openTitle(items[+b.dataset.r]); }
     };
     $("#recent-all").onclick = () => { st.sort = "added"; $("#sort").value = "added"; render(true); $("#grid").scrollIntoView?.({ block: "start" }); };
   };
@@ -518,7 +535,7 @@ views.catalog = async () => {
   $("#reset").onclick = () => { Object.assign(st, DEFAULTS, { per: st.per }); savePrefs(st); views.catalog(); };
   const goto = (e) => { const b = e.target.closest("[data-page]"); if (b && !b.disabled) { st.page = +b.dataset.page; render(false, true); } };
   $("#pager").onclick = goto; $("#pager-top").onclick = goto;
-  $("#grid").onclick = (e) => { const el = e.target.closest(".tile"); if (el) { clearTimeout(poll); detail(list[+el.dataset.i]); } };
+  $("#grid").onclick = (e) => { const el = e.target.closest(".tile"); if (el) { clearTimeout(poll); openTitle(list[+el.dataset.i]); } };
 
   await fetchAll();
   render();
@@ -536,28 +553,34 @@ const relRow = (r, d) => { const kind = d.kind; return `
     <div class="row tight">${r.mine ? `<span class="pill">${t("tu l'as")}</span>` : !r.online ? offPill([r]) : r.ready ? `<span class="pill on">${t("prêt")}${r.seeders ? " · " + t("{n} en seed", { n: r.seeders }) : ""}</span>` : `<span class="pill wait">${t("en préparation")}</span>`}${grabBtn(r, d)}</div></li>`; };
 const reqState = (r) => r.state === "done" ? `<span class="ok">${esc(tm(r.detail) || t("fait"))}</span>` : r.state === "failed" ? `<span class="err">${esc(tm(r.detail) || t("échec"))}</span>` : `<span class="muted">${t("envoyé à ton agent…")}</span>`;
 
-const alertLine = (e) => app.insertAdjacentHTML("afterbegin", `<p class="err">${esc(e.message)}</p>`);
 /* Un acteur : ce que les potes partagent avec lui, le reste sur TMDB. */
-async function person(id, from, fromTitle) {
-  const p = await api(`/api/person/${id}`);
-  app.classList.add("wide");
-  app.innerHTML = `<button class="ghost sm" id="back">← ${esc(fromTitle)}</button>
+/* Bouton « ← » : un vrai retour quand on vient de là, pour retrouver sa place dans la page. */
+function bindBack(from) {
+  $("#back").onclick = () => { if ((history.state?.prev || "catalog").split("/")[0] === from && history.state?.prev !== undefined) history.back(); else show("catalog"); };
+}
+views.person = async () => {
+  const ok = live(), p = await api(`/api/person/${+here().split("/")[1] || 0}`), from = history.state?.label;
+  if (!ok()) return;
+  app.innerHTML = `<button class="ghost sm" id="back">← ${from ? esc(from) : t("Catalogue")}</button>
     <section class="who"><span class="face">${p.photo ? `<img src="${esc(p.photo)}" alt="">` : esc(p.name.slice(0, 1))}</span>
       <div><h1>${esc(p.name)}</h1><p class="muted">${tn(p.titles.length, "{n} titre chez les potes", "{n} titres chez les potes")}</p>
       <a class="linkbtn" href="https://www.themoviedb.org/person/${p.id}" target="_blank" rel="noopener noreferrer">${t("Toute sa filmographie sur TMDB")} ↗</a></div></section>
-    <div class="posters" id="grid">${p.titles.map((x, i) => `<button class="tile" data-i="${i}"><div class="img">${tileImg(x)}</div>
+    <div class="posters" id="pgrid">${p.titles.map((x, i) => `<button class="tile" data-i="${i}"><div class="img">${tileImg(x)}</div>
       <div class="t">${esc(x.title)}${x.year ? ` <span class="muted">(${x.year})</span>` : ""}</div><div class="s">${esc(x.role || "")}</div></button>`).join("")}</div>`;
   app.style.setProperty("--tile", `${tileSize()}px`);
-  scrollTo(0, 0);
-  $("#back").onclick = () => detail(from);
-  $("#grid").onclick = (e) => { const b = e.target.closest(".tile"); if (b) detail(p.titles[+b.dataset.i]); };
+  bindBack("title");
+  $("#pgrid").onclick = (e) => { const b = e.target.closest(".tile"); if (b) openTitle(p.titles[+b.dataset.i]); };
+};
+/* Adresse d'une fiche : #title/movie/tmdb/603 */
+function openTitle(it) {
+  if (it.tmdb_id || it.tvdb_id) show(`title/${it.kind}/${it.tmdb_id ? "tmdb" : "tvdb"}/${it.tmdb_id || it.tvdb_id}`);
+  else { app.insertAdjacentHTML("afterbegin", `<p class="err">${t("Ce titre n'a pas d'identifiant TMDB ou TVDB : pas de fiche.")}</p>`); scrollTo(0, 0); }
 }
-async function detail(it) {
-  const p = new URLSearchParams({ kind: it.kind });
-  if (it.tmdb_id) p.set("tmdb_id", it.tmdb_id); else if (it.tvdb_id) p.set("tvdb_id", it.tvdb_id);
-  else { app.insertAdjacentHTML("afterbegin", `<p class="err">${t("Ce titre n'a pas d'identifiant TMDB ou TVDB : pas de fiche.")}</p>`); return; }
+views.title = async () => {
+  const [, kind, src, id] = here().split("/"), ok = live();
+  const p = new URLSearchParams({ kind, [src === "tvdb" ? "tvdb_id" : "tmdb_id"]: id });
   const d = await api(`/api/title?${p}`);
-  app.classList.remove("wide");
+  if (!ok()) return;
   const series = d.kind === "episode";
   const target = series ? "Sonarr" : "Radarr";
   let body;
@@ -630,11 +653,10 @@ async function detail(it) {
         <section id="cast" hidden></section>
       </div>
     </section>`;
-  scrollTo(0, 0);
-  $("#back").onclick = () => show("catalog");
+  bindBack("catalog");
   const tr = $("#trailer");
   if (tr) api(`/api/trailer?${p}`).then((r) => {
-    if (!r.youtube) return;
+    if (!r.youtube || !ok()) return;
     const id = encodeURIComponent(r.youtube), box = $("#player");
     tr.hidden = false;
     // Rien n'est chargé chez YouTube avant le clic ; refermer retire le lecteur, donc coupe le son.
@@ -647,12 +669,12 @@ async function detail(it) {
   }).catch(() => {});
   api(`/api/cast?${p}`).then((r) => {
     const box = $("#cast");
-    if (!box || !r.cast.length) return;
+    if (!ok() || !box || !r.cast.length) return;
     box.hidden = false;
     box.innerHTML = `<h2>${t("Casting")}</h2><div class="strip cast">${r.cast.map((c) => `<button class="person" data-person="${c.id}">
       <span class="face">${c.photo ? `<img src="${esc(c.photo)}" alt="" loading="lazy" decoding="async">` : esc(c.name.slice(0, 1))}</span>
       <span class="t">${esc(c.name)}</span><span class="s">${esc(c.role)}</span>${c.others ? `<span class="s more">${tn(c.others, "{n} autre titre ici", "{n} autres titres ici")}</span>` : ""}</button>`).join("")}</div>`;
-    box.onclick = (e) => { const b = e.target.closest("[data-person]"); if (b) person(+b.dataset.person, it, d.title).catch((err) => alertLine(err)); };
+    box.onclick = (e) => { const b = e.target.closest("[data-person]"); if (b) show(`person/${b.dataset.person}`, { label: d.title }); };
   }).catch(() => {});
   let poll;
   const pending = (r) => ["queued", "taken"].includes(r.state);
@@ -672,8 +694,9 @@ async function detail(it) {
   const watch = (tries = 0) => {
     clearTimeout(poll);
     poll = setTimeout(async () => {
-      if (!document.body.contains($("#req-msg"))) return;
+      if (!ok()) return;
       const n = await api(`/api/title?${p}`).catch(() => null);
+      if (!ok()) return;
       if ((!n || paintReqs(n.requests)) && tries < 120) watch(tries + 1);
     }, 3000);
   };
@@ -691,7 +714,7 @@ async function detail(it) {
   if ($("#req-all")) $("#req-all").onclick = (e) => send(owned ? lackSeasons : null, e.currentTarget);
   app.querySelectorAll("[data-season-req]").forEach((b) => (b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); send([+b.dataset.seasonReq], b); }));
   if (paintReqs(d.requests)) watch();
-}
+};
 
 /* Mon compte */
 /* Date et heure locales, avec l'âge en infobulle. */
@@ -740,7 +763,8 @@ views.activity = async () => {
   bindTabs("activity", (id) => { tab = id; page = 1; go(); });
 };
 views.account = async () => {
-  const a = await api("/api/account");
+  const ok = live(), a = await api("/api/account");
+  if (!ok()) return;
   const s = a.agent.status || {};
   const svc = (n, label) => {
     const v = (s.services || {})[n];
@@ -814,7 +838,8 @@ views.account = async () => {
 
 /* Administration */
 views.admin = async () => {
-  const d = await api("/api/admin/overview");
+  const ok = live(), d = await api("/api/admin/overview");
+  if (!ok()) return;
   const userRow = (u) => `
     <tr>
       <td><b>${esc(u.username)}</b>${u.is_admin ? ' <span class="pill">admin</span>' : ""}${u.totp ? ` <span class="pill on">2FA</span>` : ""}${u.banned ? ` <span class="pill off">${t("suspendu")}</span>` : ""}<div class="meta">${esc(u.agent_name || "")}</div></td>

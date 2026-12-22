@@ -97,7 +97,7 @@ async function boot() {
   if (!st.configured) return wizard();
   if (!st.authenticated) return login();
   nav.hidden = false;
-  show(location.hash.slice(1) || "home");
+  render(here() || "home");
   checkUpdate();
 }
 
@@ -158,7 +158,7 @@ function login() {
   $("#lang-mini").onchange = async (e) => { await setLang(e.target.value); login(); };
   bindLogin();
 }
-$("#logout").onclick = async () => { await api("/api/logout", { method: "POST" }); UPD = {}; $("#upd").hidden = true; location.hash = ""; boot(); };
+$("#logout").onclick = async () => { await api("/api/logout", { method: "POST" }); UPD = {}; $("#upd").hidden = true; history.replaceState(null, "", "/"); boot(); };
 
 /* ------------------------------------------------------------- assistant */
 function wizard() {
@@ -346,14 +346,31 @@ function done(tz) {
 /* ------------------------------------------------------------------ vues */
 const views = {};
 let timer = null;
-function show(path) {
+/* Chaque page a son adresse (#page/détail) : Retour, Suivant et le rechargement s'y retrouvent.
+   L'historique garde aussi la hauteur de défilement et la page d'où l'on vient. */
+let turn = 0;
+const live = () => { const n = turn; return () => n === turn; };  // faux si une autre page a été ouverte entre-temps
+const here = () => location.hash.slice(1);
+history.scrollRestoration = "manual";
+function render(path, y = 0) {
   let name = path.split("/")[0];
-  if (!views[name]) name = path = "home";
-  location.hash = path;
+  if (!views[name]) { name = path = "home"; history.replaceState(history.state, "", `#${path}`); }
+  const n = ++turn;
   clearTimeout(timer);
   nav.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
-  views[name]().catch((e) => { if (e.setup || e.raw === "Non authentifié") boot(); else app.innerHTML = `<p class="err">${esc(e.message)}</p>`; });
+  views[name]().then(() => { if (n === turn) scrollTo(0, y); }).catch((e) => {
+    if (n !== turn) return;
+    if (e.setup || e.raw === "Non authentifié") boot(); else app.innerHTML = `<p class="err">${esc(e.message)}</p>`;
+  });
 }
+function show(path, state = {}) {
+  if (path !== here()) {
+    history.replaceState({ ...history.state, y: scrollY }, "");
+    history.pushState({ ...state, prev: here() }, "", `#${path}`);
+  }
+  render(path);
+}
+addEventListener("popstate", (e) => { if (!nav.hidden) render(here() || "home", e.state?.y || 0); });
 nav.querySelectorAll("[data-view]").forEach((b) => (b.onclick = () => show(b.dataset.view)));
 
 /* Onglets d'une page : chaque section porte data-tab ; l'adresse (#page/onglet) garde le choix au rechargement. */
@@ -364,7 +381,7 @@ function bindTabs(page, onTab) {
     if (!btns.some((b) => b.dataset.tabgo === id)) id = btns[0].dataset.tabgo;
     btns.forEach((b) => { const on = b.dataset.tabgo === id; b.classList.toggle("active", on); if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
     app.querySelectorAll("[data-tab]").forEach((x) => (x.hidden = x.dataset.tab !== id));
-    history.replaceState(null, "", `#${page}/${id}`);
+    history.replaceState(history.state, "", `#${page}/${id}`);
     if (onTab) onTab(id);
   };
   btns.forEach((b) => (b.onclick = () => go(b.dataset.tabgo)));
@@ -423,7 +440,8 @@ views.history = async () => {
   await load();
 };
 views.home = async () => {
-  const s = await api("/api/status");
+  const ok = live(), s = await api("/api/status");
+  if (!ok()) return;
   const svc = (k, label) => k in s.services ? `<span class="pill ${s.services[k] ? "on" : "off"}">${label}</span>` : "";
   const p = s.prepare;
   const ready = Math.max(0, s.counts.total - s.counts.needed);
@@ -530,7 +548,8 @@ function bindConnections(status, s) {
 }
 
 views.settings = async () => {
-  const [{ settings: s }, status, sec] = await Promise.all([api("/api/settings"), api("/api/status"), api("/api/account/2fa")]);
+  const ok = live(), [{ settings: s }, status, sec] = await Promise.all([api("/api/settings"), api("/api/status"), api("/api/account/2fa")]);
+  if (!ok()) return;
   const m = (s.paths.mappings || [])[0] || {};
   app.innerHTML = `<h1>${t("Réglages")}</h1>
     ${tabBar([["connections", t("Connexions")], ["sharing", t("Partage")], ["adding", t("Ajouts")], ["general", t("Général")], ["security", t("Sécurité")], ["info", t("Informations")]])}
