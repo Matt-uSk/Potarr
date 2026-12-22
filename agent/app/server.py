@@ -54,6 +54,17 @@ class Server:
     def heartbeat(self, payload):
         return self._req("POST", "/api/agent/heartbeat", json=payload)
 
+    def sso_start(self, challenge, back):
+        try:
+            return self._req("POST", "/api/agent/sso/start", json={"challenge": challenge, "back": back})["url"]
+        except ServerError as exc:
+            if exc.status in (404, 405):
+                raise ServerError("le serveur potarr doit d'abord être mis à jour (0.10.0 ou plus)") from exc
+            raise
+
+    def sso_finish(self, rid, code, verifier):
+        return self._req("POST", "/api/agent/sso/finish", json={"id": rid, "code": code, "verifier": verifier})
+
     def push_catalog(self, items):
         return self._req("POST", "/api/agent/catalog", json={"items": items, "full": True})
 

@@ -392,5 +392,18 @@
   "Celle du serveur est active, à part, avec un autre code.": "The server's is enabled separately, with a different code.",
   "Celle du serveur est inactive ; elle s'active sur son site.": "The server's is disabled; you can enable it on its site.",
   "Le site du serveur a la sienne, avec un autre code.": "The server's site has its own, with a different code.",
-  "Dans ton application, ajoute une nouvelle entrée « potarr agent » sans remplacer celle du serveur : il te faudra les deux.": "In your app, add a new “potarr agent” entry without replacing the server's: you'll need both."
+  "Dans ton application, ajoute une nouvelle entrée « potarr agent » sans remplacer celle du serveur : il te faudra les deux.": "In your app, add a new “potarr agent” entry without replacing the server's: you'll need both.",
+  "Se connecter avec le serveur": "Sign in with the server",
+  "Ou avec le mot de passe de cet agent :": "Or with this agent's password:",
+  "Un bouton sur la page de connexion ouvre cet agent avec ton compte du serveur, donc avec sa passkey ou sa double authentification. Aucun autre code n'est demandé. Le mot de passe de l'agent reste valable, par exemple si le serveur est en panne.": "A button on the sign-in page opens this agent with your server account, so with its passkey or two-factor code. No other code is asked. The agent's password keeps working, for example if the server is down.",
+  "Ton compte du serveur n'a pas de double authentification. Active-la, ou ajoute une passkey, sur son site.": "Your server account has no two-factor authentication. Enable it, or add a passkey, on its site.",
+  "Après connexion, le serveur te ramène à cette adresse :": "After signing in, the server brings you back to this address:",
+  "Elle se change dans l'onglet Général.": "You can change it in the General tab.",
+  "Demande de connexion invalide": "Invalid sign-in request",
+  "Cette demande a expiré : recommence depuis ton agent": "This request has expired: start again from your agent",
+  "Cet agent appartient à un autre compte : déconnecte-toi du site et reviens avec le bon": "This agent belongs to another account: sign out of the site and come back with the right one",
+  "le serveur potarr doit d'abord être mis à jour (0.10.0 ou plus)": "the potarr server must be updated first (0.10.0 or later)",
+  "La connexion par le serveur n'est pas activée sur cet agent": "Signing in with the server isn't enabled on this agent",
+  "Indique d'abord l'adresse de cet agent (Réglages → Général)": "Set this agent's address first (Settings → General)",
+  "À savoir : ton compte du serveur ouvre alors aussi cet agent. Si l'agent n'est joignable que sur ton réseau, il faut y être pour en profiter. S'il est ouvert sur internet, active cette option seulement si tu fais confiance à la personne qui héberge le serveur : elle pourrait entrer aussi.": "Good to know: your server account then opens this agent too. If the agent can only be reached on your network, one has to be on it. If it's open to the internet, only enable this if you trust the person hosting the server: they could get in as well."
 }

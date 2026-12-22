@@ -24,7 +24,7 @@ const titles = (p) => p.all("#grid .tile .t").map((t) => t.firstChild.textConten
   p.$("#u").value = "matt"; p.$("#p").value = "motdepasse-matt"; p.$("#go").click(); await tick(1200);
   ok(p.all("#grid .tile").length === 48, "48 titres par page par défaut");
   ok(p.$("#count").textContent.startsWith("302 titres · 1–48"), "compteur : " + p.$("#count").textContent);
-  ok(p.$("#ver").textContent === "v0.9.1", "version affichée à côté du logo");
+  ok(p.$("#ver").textContent === "v0.10.0", "version affichée à côté du logo");
   const pagerTxt = () => p.all("#pager button").map((b) => b.textContent).join(" ");
   ok(pagerTxt() === "‹ 1 2 3 4 5 6 7 ›" && p.$("#pager button").disabled, "7 pages, « précédente » désactivée en page 1 : " + pagerTxt());
   ok(p.$("#pager-top").innerHTML === p.$("#pager").innerHTML, "pagination en haut et en bas");

@@ -446,5 +446,13 @@
   "Afficher": "Show",
   "Adresse du tracker :": "Tracker address:",
   "Rien à voir avec les passkeys de connexion (Face ID, Touch ID…), dans l'onglet Sécurité.": "Not related to the sign-in passkeys (Face ID, Touch ID…) in the Security tab.",
-  "Régénérer la clé ? Il faudra la recopier dans Radarr et Sonarr, sinon ils ne trouveront plus rien chez tes potes. Les seeds et téléchargements en cours continuent.": "Regenerate the key? You'll have to copy it into Radarr and Sonarr, otherwise they won't find anything from your friends any more. Current seeds and downloads carry on."
+  "Régénérer la clé ? Il faudra la recopier dans Radarr et Sonarr, sinon ils ne trouveront plus rien chez tes potes. Les seeds et téléchargements en cours continuent.": "Regenerate the key? You'll have to copy it into Radarr and Sonarr, otherwise they won't find anything from your friends any more. Current seeds and downloads carry on.",
+  "Connexion à ton agent": "Signing in to your agent",
+  "Un instant…": "One moment…",
+  "Demande de connexion invalide": "Invalid sign-in request",
+  "Cette demande a expiré : recommence depuis ton agent": "This request has expired: start again from your agent",
+  "Cet agent appartient à un autre compte : déconnecte-toi du site et reviens avec le bon": "This agent belongs to another account: sign out of the site and come back with the right one",
+  "le serveur potarr doit d'abord être mis à jour (0.10.0 ou plus)": "the potarr server must be updated first (0.10.0 or later)",
+  "La connexion par le serveur n'est pas activée sur cet agent": "Signing in with the server isn't enabled on this agent",
+  "Indique d'abord l'adresse de cet agent (Réglages → Général)": "Set this agent's address first (Settings → General)"
 }

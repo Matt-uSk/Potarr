@@ -572,6 +572,14 @@ views.person = async () => {
   bindBack("title");
   $("#pgrid").onclick = (e) => { const b = e.target.closest(".tile"); if (b) openTitle(p.titles[+b.dataset.i]); };
 };
+/* « Se connecter avec le serveur » depuis l'agent : #connect/<demande>. Le code ne part que vers l'adresse de l'agent. */
+views.connect = async () => {
+  const id = here().split("/")[1] || "";
+  app.innerHTML = `<section class="card narrow"><h1>${t("Connexion à ton agent")}</h1><p class="muted" id="cx">${t("Un instant…")}</p></section>`;
+  history.replaceState(null, "", "#catalog"); // une demande ne sert qu'une fois : ni Retour ni rechargement ne doivent la rejouer
+  try { location.assign((await api(`/api/connect/${encodeURIComponent(id)}`, { method: "POST" })).url); }
+  catch (e) { if (e.raw === "Non authentifié") throw e; $("#cx").className = "err"; $("#cx").textContent = e.message; }
+};
 /* Adresse d'une fiche : #title/movie/tmdb/603 */
 function openTitle(it) {
   if (it.tmdb_id || it.tvdb_id) show(`title/${it.kind}/${it.tmdb_id ? "tmdb" : "tvdb"}/${it.tmdb_id || it.tvdb_id}`);

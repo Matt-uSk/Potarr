@@ -154,3 +154,9 @@ interrompu par un arrêt de l'agent
 Personne inconnue
 accès aux fichiers : {a}
 dossier invisible pour l'agent : {a}
+Demande de connexion invalide
+Cette demande a expiré : recommence depuis ton agent
+Cet agent appartient à un autre compte : déconnecte-toi du site et reviens avec le bon
+le serveur potarr doit d'abord être mis à jour (0.10.0 ou plus)
+La connexion par le serveur n'est pas activée sur cet agent
+Indique d'abord l'adresse de cet agent (Réglages → Général)

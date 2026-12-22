@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 from functools import wraps
 
 from flask import Blueprint, current_app, jsonify, request, send_from_directory, session
@@ -33,9 +34,10 @@ def locked_after_setup(fn):
 
 
 def _fingerprint():
-    """Vide sans 2FA ; l'activer ou la couper ferme donc les sessions déjà ouvertes."""
+    """Vide par défaut ; changer la 2FA ou la connexion par le serveur ferme donc les sessions déjà ouvertes."""
     ui = current_app.settings.get()["ui"]
-    return hashlib.sha256(("2fa" + ui["totp_secret"]).encode()).hexdigest()[:16] if ui["totp_on"] else ""
+    mark = ("2fa" + ui["totp_secret"] if ui["totp_on"] else "") + ("sso" if ui["sso"] else "")
+    return hashlib.sha256(mark.encode()).hexdigest()[:16] if mark else ""
 
 
 def _authed():
@@ -76,7 +78,9 @@ def index():
 
 @bp.get("/api/state")
 def state():
-    return jsonify(configured=_configured(), authenticated=_authed(), version=current_app.version)
+    c = current_app.settings.get()
+    return jsonify(configured=_configured(), authenticated=_authed(), version=current_app.version,
+                   sso=_origin(c["agent_url"]) if c["ui"]["sso"] else "")
 
 
 # ------------------------------------------------------------ onboarding
@@ -255,6 +259,11 @@ def _clean_url(v):
     return v if URL_RE.match(v) else ""
 
 
+def _origin(url):
+    m = URL_RE.match(url or "")
+    return m.group(0) if m else ""
+
+
 # ---------------------------------------------------------------- session
 @bp.post("/api/login")
 def login():
@@ -274,6 +283,69 @@ def login():
     refused = _second_factor(d.get("code"))
     if refused:
         return jsonify(error=refused[0], totp=True), refused[1]
+    _start_session()
+    return jsonify(ok=True)
+
+
+def _sso_start(origin):
+    verifier = secrets.token_urlsafe(32)
+    url = current_app.agent.server().sso_start(hashlib.sha256(verifier.encode()).hexdigest(), origin)
+    return verifier, url
+
+
+@bp.post("/api/login/server")
+def login_server():
+    """Première moitié de « Se connecter avec le serveur » : renvoie la page du serveur à ouvrir."""
+    c = current_app.settings.get()
+    if not _configured() or not c["ui"]["sso"]:
+        return jsonify(error="La connexion par le serveur n'est pas activée sur cet agent"), 403
+    wait = current_app.sso_tries.take(request.remote_addr)
+    if wait:
+        return jsonify(error=ratelimit.message(wait)), 429
+    try:
+        session["sso"], url = _sso_start(_origin(c["agent_url"]))
+    except ServerError as exc:
+        return jsonify(error=str(exc)), 502
+    return jsonify(ok=True, url=url)
+
+
+@bp.post("/api/login/server/finish")
+def login_server_finish():
+    d = request.get_json(silent=True) or {}
+    verifier = session.pop("sso", "")
+    if not _configured() or not current_app.settings.get()["ui"]["sso"]:
+        return jsonify(error="La connexion par le serveur n'est pas activée sur cet agent"), 403
+    if not verifier:
+        return jsonify(error="Cette demande a expiré : recommence depuis ton agent"), 410
+    try:
+        current_app.agent.server().sso_finish(str(d.get("id") or ""), str(d.get("code") or ""), verifier)
+    except ServerError as exc:
+        return jsonify(error=str(exc)), 502 if not exc.status else 401
+    _start_session()
+    return jsonify(ok=True)
+
+
+@bp.post("/api/account/sso")
+@login_required
+def sso_toggle():
+    """Activer demande le mot de passe (et le code) : cela ouvre une deuxième porte. Couper est libre."""
+    d = request.get_json(silent=True) or {}
+    if not d.get("on"):
+        current_app.settings.update({"ui": {"sso": False}})
+        _start_session()
+        return jsonify(ok=True)
+    c = current_app.settings.get()
+    url = c["agent_url"] or _clean_url(d.get("origin"))
+    if not url:
+        return jsonify(error="Indique d'abord l'adresse de cet agent (Réglages → Général)"), 400
+    try:
+        _sso_start(_origin(url))  # le serveur connaît-il cette fonction ?
+    except ServerError as exc:
+        return jsonify(error=str(exc)), 502
+    refused = _reauth(d, c["ui"]["totp_on"])
+    if refused:
+        return jsonify(error=refused[0]), refused[1]
+    current_app.settings.update({"ui": {"sso": True}, "agent_url": url})
     _start_session()
     return jsonify(ok=True)
 
@@ -313,7 +385,7 @@ def _reauth(data, with_code):
 @login_required
 def totp_state():
     ui = current_app.settings.get()["ui"]
-    return jsonify(totp=ui["totp_on"], recovery_left=len(ui["totp_recovery"]))
+    return jsonify(totp=ui["totp_on"], recovery_left=len(ui["totp_recovery"]), sso=ui["sso"])
 
 
 @bp.post("/api/account/2fa/start")

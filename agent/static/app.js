@@ -185,7 +185,17 @@ async function boot() {
   const st = await api("/api/state");
   if (st.version) $("#ver").textContent = `v${st.version}`;
   if (!st.configured) return wizard();
-  if (!st.authenticated) return login();
+  // Retour du serveur : #sso/<demande>/<code> ; #sso seul : on arrive d'une autre adresse de cet agent.
+  const [sso, id, code] = here().split("/");
+  if (sso === "sso") {
+    history.replaceState(null, "", "/");
+    if (!st.authenticated && st.sso) {
+      if (!id) return serverLogin(st, true);
+      try { await api("/api/login/server/finish", { method: "POST", body: { id, code } }); return boot(); }
+      catch (e) { return login(st, e.message); }
+    }
+  }
+  if (!st.authenticated) return login(st);
   nav.hidden = false;
   render(here() || "home");
   checkUpdate();
@@ -202,6 +212,23 @@ const totpCard = (on, left, note) => `<section class="card" data-tab="security" 
 /* Deux protections distinctes : sans le dire, on croit refaire celle du serveur et on écrase son code. */
 const agentTotpNote = (on, server) => `</p><p class="small"><b>${t("Celle-ci protège seulement cet agent.")}</b> ${server === true ? t("Celle du serveur est active, à part, avec un autre code.") : server === false ? t("Celle du serveur est inactive ; elle s'active sur son site.") : t("Le site du serveur a la sienne, avec un autre code.")}
   ${on || server === false ? "" : t("Dans ton application, ajoute une nouvelle entrée « potarr agent » sans remplacer celle du serveur : il te faudra les deux.")}`;
+/* « Se connecter avec le serveur » : à activer soi-même, car l'hébergeur du serveur pourrait alors entrer aussi. */
+const ssoCard = (sec, status, url) => `<section class="card" data-tab="security" id="ssocard"><div class="row between tight"><h2 style="margin:0">${t("Se connecter avec le serveur")}</h2><span class="pill ${sec.sso ? "on" : ""}">${sec.sso ? t("active") : t("inactive")}</span></div>
+  <p class="small muted" style="margin-top:.5rem">${t("Un bouton sur la page de connexion ouvre cet agent avec ton compte du serveur, donc avec sa passkey ou sa double authentification. Aucun autre code n'est demandé. Le mot de passe de l'agent reste valable, par exemple si le serveur est en panne.")}</p>
+  <p class="small">${t("À savoir : ton compte du serveur ouvre alors aussi cet agent. Si l'agent n'est joignable que sur ton réseau, il faut y être pour en profiter. S'il est ouvert sur internet, active cette option seulement si tu fais confiance à la personne qui héberge le serveur : elle pourrait entrer aussi.")}</p>
+  ${status.server_totp === false ? `<p class="small warn">${t("Ton compte du serveur n'a pas de double authentification. Active-la, ou ajoute une passkey, sur son site.")}</p>` : ""}
+  <p class="small muted">${t("Après connexion, le serveur te ramène à cette adresse :")} <span class="mono">${esc(url)}</span> ${t("Elle se change dans l'onglet Général.")}</p>
+  ${sec.sso ? "" : `<div class="grid2"><label>${t("Mot de passe actuel")}<input id="sso-pw" type="password" autocomplete="current-password"></label>
+    ${sec.totp ? `<label>${t("Code à 6 chiffres ou code de secours")}<input id="sso-code" autocomplete="one-time-code"></label>` : ""}</div>`}
+  <button class="${sec.sso ? "sm" : "primary"}" id="sso-go">${sec.sso ? t("Désactiver") : t("Activer")}</button><p class="err" id="sso-e"></p></section>`;
+function bindSso(on, refresh) {
+  const go = async () => {
+    $("#sso-e").textContent = "";
+    try { await api("/api/account/sso", { method: "POST", body: on ? { on: false } : { on: true, password: $("#sso-pw").value, code: $("#sso-code") ? $("#sso-code").value : undefined, origin: location.origin } }); refresh(); }
+    catch (e) { $("#sso-e").textContent = e.message; }
+  };
+  $("#sso-go").onclick = go; if (!on) onEnter($("#sso-pw"), go);
+}
 function bindTotp(on, refresh) {
   const call = async (step, body, then) => {
     $("#totp-e").textContent = "";
@@ -242,14 +269,21 @@ function bindLogin() {
   };
   $("#go").onclick = go; onEnter($("#p"), go); $("#u").focus();
 }
-function login() {
+/* La session de connexion doit naître à l'adresse où le serveur renverra : on s'y rend d'abord s'il le faut. */
+async function serverLogin(st, here) {
+  if (!here && location.origin !== st.sso) { location.href = `${st.sso}/#sso`; return; }
+  try { location.href = (await api("/api/login/server", { method: "POST" })).url; } catch (e) { login(st, e.message); }
+}
+function login(st = {}, error = "") {
   nav.hidden = true;
   app.innerHTML = `<section class="card narrow"><div class="row between tight"><h1 style="margin:0">${t("Connexion")}</h1><select id="lang-mini" class="theme" aria-label="${t("Langue")}">${langOptions()}</select></div>
-    <p class="muted small" style="margin-top:.75rem">${t("Le même identifiant et mot de passe que sur le serveur potarr.")}</p>
+    ${st.sso ? `<p style="margin-top:.75rem"><button class="primary" id="sso">${t("Se connecter avec le serveur")}</button></p><p class="muted small">${t("Ou avec le mot de passe de cet agent :")}</p>`
+      : `<p class="muted small" style="margin-top:.75rem">${t("Le même identifiant et mot de passe que sur le serveur potarr.")}</p>`}
     <div id="creds"><label>${t("Identifiant")}<input id="u" autocomplete="username"></label>
     <label>${t("Mot de passe")}<input id="p" type="password" autocomplete="current-password"></label></div><div id="second"></div>
-    <p class="err" id="e"></p><button class="primary" id="go">${t("Se connecter")}</button></section>`;
-  $("#lang-mini").onchange = async (e) => { await setLang(e.target.value); login(); };
+    <p class="err" id="e">${esc(error)}</p><button class="${st.sso ? "" : "primary"}" id="go">${t("Se connecter")}</button></section>`;
+  $("#lang-mini").onchange = async (e) => { await setLang(e.target.value); login(st); };
+  if (st.sso) $("#sso").onclick = (e) => { e.target.disabled = true; serverLogin(st); };
   bindLogin();
 }
 $("#logout").onclick = async () => { await api("/api/logout", { method: "POST" }); UPD = {}; $("#upd").hidden = true; history.replaceState(null, "", "/"); boot(); };
@@ -684,6 +718,7 @@ views.settings = async () => {
     <section class="card" data-tab="sharing"><h2>${t("Chemins")}</h2>
       <p class="small muted">${t("Seulement si qBittorrent voit tes fichiers sous un autre chemin que l'agent.")}</p>
       <div class="grid2"><label>${t("Chemin côté agent")}<input id="mf" value="${esc(m.from || "")}"></label><label>${t("Chemin côté qBittorrent")}<input id="mt" value="${esc(m.to || "")}"></label></div><div id="mrest">${otherMappings(maps)}</div></section>
+    ${ssoCard(sec, status, s.agent_url || location.origin)}
     ${totpCard(sec.totp, sec.recovery_left, agentTotpNote(sec.totp, status.server_totp))}
     ${infoCard([[t("Version de l'agent"), $("#ver").textContent.slice(1), "agent"]])}
     <div id="savebar"><p class="err" id="e"></p><div class="row"><button class="primary" id="save">${t("Enregistrer")}</button><span id="ok" class="small ok"></span></div></div>`;
@@ -697,6 +732,7 @@ views.settings = async () => {
     onMappings: (list) => { maps = list; showMappings(list); },
   });
   bindTotp(sec.totp, () => show("settings/security"));
+  bindSso(sec.sso, () => show("settings/security"));
   viaState(!!(s.seerr.url && s.seerr.api_key));
   bindCopy();
   const opts = await api("/api/arr-options").catch(() => ({}));

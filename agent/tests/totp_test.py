@@ -17,7 +17,7 @@ now = lambda: totp.code_at(secret, int(time.time()) // 30)
 rewind = lambda: app.settings.update({"ui": {"totp_last": 0}})
 a, other = new(), new(); login(a); login(other)
 with a.session_transaction() as s: s.pop("fp")
-ok(a.get("/api/account/2fa").get_json() == {"totp": False, "recovery_left": 0}, "session d'avant la mise à jour : toujours valable")
+ok(a.get("/api/account/2fa").get_json() == {"totp": False, "recovery_left": 0, "sso": False}, "session d'avant la mise à jour : toujours valable")
 secret = a.post("/api/account/2fa/start", json={"password": PW}).get_json()["secret"]
 ok(a.post("/api/account/2fa/start", json={"password": PW}).get_json()["secret"] == secret, "recommencer sans valider : même clé, le QR code déjà scanné reste bon")
 rec = a.post("/api/account/2fa/enable", json={"code": now()}).get_json()["recovery"]

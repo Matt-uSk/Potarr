@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.10.0
+- Agent : « Se connecter avec le serveur », à activer dans Réglages → Sécurité. Ta session du serveur (passkey ou double authentification comprise) ouvre l'agent, sans deuxième code. Désactivé par défaut ; le mot de passe de l'agent reste valable. Serveur et agent en 0.10.0
+
 ## v0.9.1
 - Clé Radarr/Sonarr régénérée sur le serveur : l'agent reçoit la nouvelle (serveur et agent 0.9.1) et rappelle de la recopier
 - Serveur, Mon compte → Radarr / Sonarr : la passkey du tracker est visible, avec ce à quoi elle sert

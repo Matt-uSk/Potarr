@@ -12,11 +12,12 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 from . import db
 from .passkeys import Challenges
+from .sso import Connects
 from .ratelimit import Limiter
 from .tmdb import Enricher
 from .tracker import Swarms
 
-VERSION = "0.9.1"
+VERSION = "0.10.0"
 
 
 SECURITY_HEADERS = {
@@ -86,6 +87,7 @@ def create_app() -> Flask:
     app.session_interface = SessionInterface()
     app.guesses = Limiter()
     app.challenges = Challenges()
+    app.connects = Connects()
     app.codes = Limiter()  # codes à 6 chiffres : par compte, quelle que soit l'adresse IP
 
     @app.before_request
@@ -134,11 +136,12 @@ def create_app() -> Flask:
     from .agent_api import bp as agent_bp
     from .history import bp as history_bp
     from .passkeys import bp as passkeys_bp
+    from .sso import bp as sso_bp
     from .torznab import bp as torznab_bp
     from .tracker import bp as tracker_bp
     from .web_api import bp as web_bp
 
-    for bp in (web_bp, agent_bp, torznab_bp, tracker_bp, passkeys_bp, history_bp):
+    for bp in (web_bp, agent_bp, torznab_bp, tracker_bp, passkeys_bp, history_bp, sso_bp):
         app.register_blueprint(bp)
 
     with app.app_context():

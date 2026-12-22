@@ -25,7 +25,8 @@ DEFAULTS = {
     "configured": False,
     "ui": {"username": "", "password_hash": "",
            # totp_on à part du secret : si le secret devient illisible, la connexion est refusée, pas ouverte
-           "totp_on": False, "totp_secret": "", "totp_pending": "", "totp_recovery": [], "totp_last": 0},
+           "totp_on": False, "totp_secret": "", "totp_pending": "", "totp_recovery": [], "totp_last": 0,
+           "sso": False},             # ouvrir l'agent avec la session du serveur
     "radarr": {"enabled": False, "url": "", "api_key": "", "root_folders": []},
     "sonarr": {"enabled": False, "url": "", "api_key": "", "root_folders": []},
     "qbit": {"url": "", "username": "", "password": "", "api_key": ""},
