@@ -62,6 +62,8 @@ Chaque membre ajoute potarr comme indexer Torznab dans Radarr et Sonarr. Les rel
 - **Télécharger une release précise** d'un pote depuis sa fiche, importée ensuite par Radarr / Sonarr
 - **Ajouter à Radarr / Sonarr** depuis une fiche (titre entier ou une saison), en option **via Seerr** (Overseerr / Jellyseerr)
 - Ce qu'un pote cherche est préparé en premier chez ceux qui l'ont
+- **Test du port de qBittorrent** depuis Internet, pour repérer un membre que les autres ne peuvent pas joindre
+- **Notifications** par membre vers Discord, ntfy ou un webhook JSON (agent hors ligne, dossier disparu, port fermé, téléchargement terminé)
 - qBittorrent 4.5+ et 5.x (mot de passe ou clé API), Radarr v3+, Sonarr v3/v4
 - Thèmes clair, sombre et **noir OLED** · français et anglais, [d'autres langues bienvenues](#traductions)
 - Images Docker `amd64` et `arm64`

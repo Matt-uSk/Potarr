@@ -182,6 +182,8 @@ def announce(passkey=None):
     except ValueError:
         numwant = 50
 
+    if event != "stopped":
+        current_app.ports.announce(user["id"], request.remote_addr, port)
     swarms = current_app.swarms
     uploaded = history.number(args.get("uploaded", [b"0"])[0])
     before = swarms.update(ih, peer_id, request.remote_addr, port, left, user["id"], event, uploaded)

@@ -160,3 +160,22 @@ Cet agent appartient à un autre compte : déconnecte-toi du site et reviens ave
 le serveur potarr doit d'abord être mis à jour (0.10.0 ou plus)
 La connexion par le serveur n'est pas activée sur cet agent
 Indique d'abord l'adresse de cet agent (Réglages → Général)
+Notifications potarr activées
+Tout marche : tu seras prévenu ici.
+Agent potarr hors ligne
+Ton agent ne répond plus depuis plus d'une heure. Tes potes ne peuvent plus rien prendre chez toi.
+Agent potarr de retour
+Ton agent répond de nouveau.
+Dossier invisible
+Ton agent ne voit plus un dossier de Radarr ou Sonarr. Ouvre ses réglages, onglet Partage, pour savoir pourquoi.
+Dossiers de retour
+Ton agent voit de nouveau tous tes dossiers.
+Port de qBittorrent fermé
+Tes potes n'arrivent pas à joindre ton qBittorrent sur le port {a}. Vérifie la redirection de port sur ta box.
+Port de qBittorrent ouvert
+Tes potes peuvent de nouveau joindre ton qBittorrent.
+Téléchargement terminé
+cette adresse est sur un réseau local : seul l'administrateur peut en utiliser une
+cette adresse ne répond pas
+cette adresse a répondu HTTP {a}
+Colle l'adresse du webhook

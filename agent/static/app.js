@@ -569,6 +569,17 @@ views.history = async () => {
   $("#hist-again").onclick = go;
   await load();
 };
+/* Port de qBittorrent vu d'Internet : même texte sur le serveur et sur l'agent. */
+const PORT_WHY = {
+  testing: N_("Test en cours, une à trois minutes."), waiting: N_("En attente du prochain contact de l'agent."),
+  no_friend: N_("Tu es sur le même réseau que le serveur : c'est l'agent d'un pote qui doit faire le test. Aucun n'est en ligne en version 0.11.0 ou plus pour l'instant."),
+  no_port: N_("L'agent n'a pas pu lire le port dans qBittorrent."), no_wan: N_("L'IP publique du serveur est inconnue : voir Administration → Réglages."),
+  proxy: N_("Impossible à tester : TRUSTED_PROXIES n'est pas réglé sur le serveur."), no_route: N_("Le serveur n'a pas pu essayer cette adresse."),
+};
+const portPill = (p) => `<span class="pill ${p.state === "open" ? "on" : p.state === "closed" ? "off" : ""}">${p.state === "open" ? t("port ouvert") : p.state === "closed" ? t("port fermé") : t("port non testé")}</span>`;
+const portWhy = (p) => p.state === "open" ? t("Tes potes peuvent joindre ton qBittorrent.")
+  : p.state === "closed" ? t("Tes potes n'arrivent pas à joindre ton qBittorrent sur le port {n}. Ouvre ta box et redirige ce port (TCP et UDP) vers la machine de qBittorrent. S'il passe par un VPN, il faut que le VPN permette la redirection de port. Nouveau test toutes les 10 minutes.", { n: p.port })
+  : t(PORT_WHY[p.reason] || PORT_WHY.waiting);
 views.home = async () => {
   const ok = live(), s = await api("/api/status");
   if (!ok()) return;
@@ -582,6 +593,7 @@ views.home = async () => {
         <span class="pill ${s.server.ok ? "on" : s.server.ok === false ? "off" : ""}">${s.server.ok ? t("serveur joignable") : s.server.ok === false ? t("serveur injoignable") : t("connexion…")}</span></div>
       <p class="meta" style="margin-top:.4rem"><a href="${esc(s.server.url)}" target="_blank" rel="noopener">${t("Ouvrir le serveur potarr ↗")}</a> <span class="muted">${esc(s.server.url)}</span> ${s.server.error ? `· <span class="err">${esc(tm(s.server.error))}</span>` : ""}</p>
       <div class="row tight">${svc("radarr", "Radarr")} ${svc("sonarr", "Sonarr")} ${svc("qbittorrent", "qBittorrent")}<button class="sm ghost" id="recheck">${t("Retester")}</button></div>
+      ${s.port && s.port.state !== "unknown" ? `<p class="small ${s.port.state === "closed" ? "err" : "muted"}" style="margin:.6rem 0 0">${portPill(s.port)} ${portWhy(s.port)}</p>` : ""}
       ${Object.entries(s.service_errors || {}).map(([k, m]) => `<p class="err" style="margin:.6rem 0 0">${esc(SERVICES[k])} : ${esc(tm(m))} · <a href="#settings/connections" data-goto="settings/connections">${t("Modifier la connexion")}</a></p>`).join("")}
     </section>
     ${(s.paths || []).length ? `<section class="card"><h2 class="err" style="margin-top:0">${t("L'agent ne voit plus certains dossiers")}</h2>

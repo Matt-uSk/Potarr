@@ -162,7 +162,7 @@ def setup_paths_solve():
 @login_required
 def paths_report():
     res = _paths_report(current_app.settings.get())
-    current_app.agent.status["paths"] = [r for r in res.get_json()["results"] if r["state"] == "error" and r["code"] != "arr"]
+    current_app.agent.note_paths(res.get_json()["results"])
     return res
 
 
@@ -458,7 +458,7 @@ def status():
         services=st["services"], service_errors=st["service_errors"], last_sync=st["last_sync"], sync_error=st["sync_error"],
         counts=st["counts"], prepare=st["prepare"], seeding=st["seeding"], index=st["index"],
         hashing=c["hashing"], agent_url=c.get("agent_url") or "", recent=a.history.page(size=8)["items"], errors=list(st["errors"]),
-        paths=st["paths"],
+        paths=st["paths"] or [], port=st["port"],
     )
 
 

@@ -9,7 +9,9 @@
 """
 import base64
 import collections
+import ipaddress
 import os
+import socket
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -61,13 +63,14 @@ class Agent:
         self.qindex = QbitIndex(QINDEX)
         self.history = History(HISTORY)
         self.priority = set()
+        self.last_port = None
         self.status = {
             "services": {}, "service_errors": {}, "services_at": 0, "server": None, "server_error": None,
             "last_sync": None, "sync_error": None, "counts": {"movies": 0, "episodes": 0, "total": 0, "needed": 0},
             "prepare": {"queue": 0, "current": None, "done": 0, "size": 0, "rate": 0, "exported": 0, "hashed": 0,
                         "packs": 0, "reasons": {}, "priority": 0},
             "index": {"torrents": 0, "built_at": 0, "files": 0, "error": None},
-            "errors": collections.deque(maxlen=20), "seeding": 0, "paths": [], "server_totp": None,
+            "errors": collections.deque(maxlen=20), "seeding": 0, "paths": None, "server_totp": None, "port": None,
         }
 
     # ------------------------------------------------------------ clients
@@ -140,15 +143,22 @@ class Agent:
     def check_paths(self):
         """Un dossier qui n'est plus visible (disque débranché, volume oublié) se signale tout seul."""
         try:
-            bad = [r for r in paths.check(self.cfg()) if r["state"] == "error" and r["code"] != "arr"]
+            results = paths.check(self.cfg())
         except Exception as exc:  # noqa: BLE001 — un contrôle ne doit pas empêcher la synchro
             self.error(f"accès aux fichiers : {exc}")
             return
-        known = {r["root"] for r in self.status["paths"]}
+        self.note_paths(results)
+
+    def note_paths(self, results):
+        old = self.status["paths"] or []
+        mute = {r["service"] for r in results if r["code"] == "arr"}  # Radarr éteint : on ne sait pas, on garde l'état connu
+        bad = [r for r in results if r["state"] == "error" and r["code"] != "arr"] + [r for r in old if r["service"] in mute]
+        known = {r["root"] for r in old}
         for r in bad:
             if r["root"] not in known:
                 self.error(f"dossier invisible pour l'agent : {r['root']}")
-        self.status["paths"] = bad
+        if self.status["paths"] is not None or not mute:
+            self.status["paths"] = bad
 
     def sync(self):
         c = self.cfg()
@@ -345,19 +355,29 @@ class Agent:
     def _job_loop(self):
         while True:
             try:
-                jobs, reqs, prio = self.server().tasks()
+                jobs, reqs, prio, probes = self.server().tasks()
                 for job in jobs:
                     if job["info_hash"] not in self.jobs_running:
                         self.jobs_running.add(job["info_hash"])
                         self.pool.submit(self._run_job, job)
                 for req in reqs:
                     self.pool.submit(self._run_request, req)
+                for p in probes[:3]:
+                    threading.Thread(target=self._run_probe, args=(p,), daemon=True).start()  # la file peut être longue
                 self.set_priority(prio)
             except ServerError as exc:
                 self.status["server_error"] = str(exc)
             except Exception as exc:  # noqa: BLE001
                 self.error(f"tâches : {exc}")
             time.sleep(20)
+
+    def _run_probe(self, p):
+        """Le port de qBittorrent d'un pote qui partage le réseau du serveur : simple connexion, sans rien envoyer."""
+        try:
+            ok = port_open(str(p["ip"]), int(p["port"]))
+            self.server().probe_result(str(p["id"]), ok)
+        except (ServerError, KeyError, TypeError, ValueError) as exc:
+            self.log.info("test de port : %s", exc)
 
     def _run_job(self, job):
         event = self.history.add("seed", job.get("name"))
@@ -601,6 +621,8 @@ class Agent:
         """Clé Torznab et 2FA telles que le serveur les connaît (absentes d'un serveur plus ancien)."""
         if isinstance(reply.get("totp"), bool):
             self.status["server_totp"] = reply["totp"]
+        if isinstance(reply.get("port"), dict):
+            self.status["port"] = reply["port"]
         tz, mine = reply.get("torznab") or {}, self.cfg()["server"]
         url, key = str(tz.get("url") or ""), str(tz.get("api_key") or "")
         if url and key and (url, key) != (mine["torznab_url"], mine["torznab_key"]):
@@ -616,13 +638,18 @@ class Agent:
                     seeding = len(self.qbit().info(tag=self.cfg()["seeding"]["tag"]))
                 except QbitError:
                     seeding = 0
+                try:
+                    port = int(self.qbit().preferences().get("listen_port") or 0) or None
+                except (QbitError, ValueError, TypeError, AttributeError):
+                    port = self.last_port
+                self.last_port = port
                 self.status["seeding"] = seeding
                 p = self.status["prepare"]
                 reply = self.server().heartbeat({
                     "version": self.version, "agent_url": self.cfg().get("agent_url") or None,
                     "seerr_url": self.cfg()["seerr"]["url"] or "",
                     "radarr_url": browser_url(self.cfg(), "radarr"), "sonarr_url": browser_url(self.cfg(), "sonarr"),
-                    "services": self.status["services"], "seeding": seeding,
+                    "services": self.status["services"], "seeding": seeding, "port": port, "bad_folders": None if self.status["paths"] is None else len(self.status["paths"]),
                     "hashing": {"pending": p["queue"] + (1 if p["current"] else 0), "current": p["current"]},
                     "errors": [e["msg"] for e in list(self.status["errors"])[:5]],
                 })
@@ -636,7 +663,22 @@ class Agent:
                 self.error(f"heartbeat : {exc}")
             time.sleep(60)
 
-    version = "0.10.0"
+    version = "0.11.0"
+
+
+def port_open(ip, port):
+    """Adresses publiques seulement : le serveur ne doit pas pouvoir faire explorer ce réseau."""
+    if not ipaddress.ip_address(ip).is_global or not 0 < port < 65536:
+        return None
+    for _ in range(2):
+        try:
+            socket.create_connection((ip, port), timeout=5).close()
+            return True
+        except (TimeoutError, ConnectionError):
+            time.sleep(1)
+        except OSError:
+            return None
+    return False
 
 
 def _complete(t):

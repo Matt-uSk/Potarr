@@ -78,7 +78,10 @@ class Server:
     def tasks(self):
         """Seed jobs, add requests from the website and files to prepare first."""
         d = self._req("GET", "/api/agent/jobs")
-        return d.get("jobs", []), d.get("requests", []), d.get("priority", [])
+        return d.get("jobs", []), d.get("requests", []), d.get("priority", []), d.get("probes", [])
+
+    def probe_result(self, pid, ok):
+        return self._req("POST", f"/api/agent/probe/{pid}", json={"ok": ok})
 
     def request_result(self, req_id, state, detail=""):
         return self._req("POST", f"/api/agent/requests/{req_id}", json={"state": state, "detail": detail[:300]})

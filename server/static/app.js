@@ -408,7 +408,7 @@ const tileHtml = (it, i) => `
       </button>`;
 
 views.catalog = async () => {
-  const DEFAULTS = { q: "", kind: "", sort: "added", qual: "", member: "", hideMine: false, ready: false, per: 48, page: 1 };
+  const DEFAULTS = { q: "", kind: "", sort: "added", qual: "", member: "", hideMine: false, better: false, ready: false, per: 48, page: 1 };
   const st = Object.assign({}, DEFAULTS, loadPrefs(), { page: lastPage });
   if (!PAGE_SIZES.includes(+st.per)) st.per = 48;
   app.innerHTML = `
@@ -422,6 +422,7 @@ views.catalog = async () => {
     </div>
     <div class="toolbar filters">
       <label class="check"><input type="checkbox" id="hide"> ${t("Masquer ce que j'ai déjà")}</label>
+      <label class="check" title="${t("Ce que j'ai déjà, mais qu'un pote a en meilleure résolution")}"><input type="checkbox" id="better"> ${t("Mieux que ma version")}</label>
       <label class="check"><input type="checkbox" id="ready"> ${t("Prêts à télécharger seulement")}</label>
       <button class="sm ghost" id="reset">${t("Réinitialiser")}</button>
     </div>
@@ -434,7 +435,7 @@ views.catalog = async () => {
   app.style.setProperty("--tile", `${tileSize()}px`);
   $("#size").oninput = (e) => { app.style.setProperty("--tile", `${e.target.value}px`); try { localStorage.setItem("potarr.tile", e.target.value); } catch { /* idem */ } };
   $("#k").value = st.kind; $("#sort").value = SORTS[st.sort] ? st.sort : "added"; $("#qual").value = st.qual;
-  $("#hide").checked = st.hideMine; $("#ready").checked = st.ready; $("#per").value = String(st.per);
+  $("#hide").checked = st.hideMine; $("#better").checked = st.better; $("#ready").checked = st.ready; $("#per").value = String(st.per);
   let all = [], list = [], pending = 0, poll, baseCount = "";
   const pendText = () => (pending ? " · " + t("récupération des affiches et des notes en cours ({n} restantes)", { n: pending }) : "");
   // « Ajoutés récemment » : les derniers titres arrivés, en haut de la page d'accueil
@@ -461,6 +462,7 @@ views.catalog = async () => {
   const keep = (it) => {
     if (st.kind && it.kind !== st.kind) return false;
     if (st.hideMine && it.mine) return false;
+    if (st.better && !it.better) return false;
     if (st.ready && !it.ready) return false;
     if (st.member && !it.members.includes(st.member)) return false;
     if (st.qual === "sd") { if (!it.best || it.best >= 720) return false; }
@@ -530,7 +532,9 @@ views.catalog = async () => {
   $("#sort").onchange = () => { st.sort = $("#sort").value; render(true); };
   $("#qual").onchange = () => { st.qual = $("#qual").value; render(true); };
   $("#member").onchange = () => { st.member = $("#member").value; render(true); };
-  $("#hide").onchange = () => { st.hideMine = $("#hide").checked; render(true); };
+  // Les deux filtres s'excluent : l'un cache ce que j'ai, l'autre ne montre que ça.
+  const either = (a, b, ka, kb) => { $(a).onchange = () => { st[ka] = $(a).checked; if (st[ka]) { st[kb] = false; $(b).checked = false; } render(true); }; };
+  either("#hide", "#better", "hideMine", "better"); either("#better", "#hide", "better", "hideMine");
   $("#ready").onchange = () => { st.ready = $("#ready").checked; render(true); };
   $("#per").onchange = () => { st.per = +$("#per").value; render(true); };
   $("#reset").onclick = () => { Object.assign(st, DEFAULTS, { per: st.per }); savePrefs(st); views.catalog(); };
@@ -551,7 +555,7 @@ const relRow = (r, d) => { const kind = d.kind; return `
       <div class="meta">${esc(r.quality || "")} · ${fmtSize(r.size)} · ${esc(r.languages.join(", ") || t("langue ?"))} · ${t("chez {who}", { who: esc(r.holders.join(", ")) })}</div>
       <div class="small" data-grab-msg="${esc(r.info_hash || "")}"></div>
     </div>
-    <div class="row tight">${r.mine ? `<span class="pill">${t("tu l'as")}</span>` : !r.online ? offPill([r]) : r.ready ? `<span class="pill on">${t("prêt")}${r.seeders ? " · " + t("{n} en seed", { n: r.seeders }) : ""}</span>` : `<span class="pill wait">${t("en préparation")}</span>`}${grabBtn(r, d)}</div></li>`; };
+    <div class="row tight">${r.better && !r.mine ? `<span class="pill on">${t("mieux que la tienne")}</span>` : ""}${r.mine ? `<span class="pill">${t("tu l'as")}</span>` : !r.online ? offPill([r]) : r.ready ? `<span class="pill on">${t("prêt")}${r.seeders ? " · " + t("{n} en seed", { n: r.seeders }) : ""}</span>` : `<span class="pill wait">${t("en préparation")}</span>`}${grabBtn(r, d)}</div></li>`; };
 const reqState = (r) => r.state === "done" ? `<span class="ok">${esc(tm(r.detail) || t("fait"))}</span>` : r.state === "failed" ? `<span class="err">${esc(tm(r.detail) || t("échec"))}</span>` : `<span class="muted">${t("envoyé à ton agent…")}</span>`;
 
 /* Un acteur : ce que les potes partagent avec lui, le reste sur TMDB. */
@@ -771,6 +775,50 @@ views.activity = async () => {
   $("#act-again").onclick = go;
   bindTabs("activity", (id) => { tab = id; page = 1; go(); });
 };
+/* Port de qBittorrent vu d'Internet : même texte sur le serveur et sur l'agent. */
+const PORT_WHY = {
+  testing: N_("Test en cours, une à trois minutes."), waiting: N_("En attente du prochain contact de l'agent."),
+  no_friend: N_("Tu es sur le même réseau que le serveur : c'est l'agent d'un pote qui doit faire le test. Aucun n'est en ligne en version 0.11.0 ou plus pour l'instant."),
+  no_port: N_("L'agent n'a pas pu lire le port dans qBittorrent."), no_wan: N_("L'IP publique du serveur est inconnue : voir Administration → Réglages."),
+  proxy: N_("Impossible à tester : TRUSTED_PROXIES n'est pas réglé sur le serveur."), no_route: N_("Le serveur n'a pas pu essayer cette adresse."),
+};
+const portPill = (p) => `<span class="pill ${p.state === "open" ? "on" : p.state === "closed" ? "off" : ""}">${p.state === "open" ? t("port ouvert") : p.state === "closed" ? t("port fermé") : t("port non testé")}</span>`;
+const portWhy = (p) => p.state === "open" ? t("Tes potes peuvent joindre ton qBittorrent.")
+  : p.state === "closed" ? t("Tes potes n'arrivent pas à joindre ton qBittorrent sur le port {n}. Ouvre ta box et redirige ce port (TCP et UDP) vers la machine de qBittorrent. S'il passe par un VPN, il faut que le VPN permette la redirection de port. Nouveau test toutes les 10 minutes.", { n: p.port })
+  : t(PORT_WHY[p.reason] || PORT_WHY.waiting);
+const EVENT_LABELS = [["offline", N_("Mon agent est hors ligne depuis plus d'une heure")], ["folder", N_("Un dossier de Radarr ou Sonarr n'est plus visible")], ["port", N_("Le port de mon qBittorrent est fermé")], ["done", N_("Un téléchargement chez un pote est terminé")]];
+const notifyCard = (n, admin) => `<section class="card" data-tab="notify" id="notify"><div class="row between tight"><h2 style="margin:0">${t("Notifications")}</h2><span class="pill ${n.on ? "on" : ""}">${n.on ? t("actives") : t("inactives")}</span></div>
+  <p class="small muted" style="margin-top:.5rem">${t("potarr envoie un message à l'adresse de ton choix, une fois quand un problème arrive et une fois quand il est réglé.")}</p>
+  <label>${t("Adresse du webhook")}<input id="n-url" type="password" autocomplete="off" placeholder="${n.on ? esc(t("enregistrée ({host}), laisser vide pour la garder", { host: n.host })) : "https://"}"></label>
+  <label>${t("Service")}<select id="n-kind"><option value="discord">Discord</option><option value="ntfy">ntfy</option><option value="json">${t("Autre (JSON : Home Assistant, n8n…)")}</option></select></label>
+  <details class="small"><summary>${t("Où trouver cette adresse ?")}</summary>
+    <p><b>Discord</b> : ${t("Paramètres du salon → Intégrations → Webhooks → Nouveau webhook → Copier l'URL.")}</p>
+    <p><b>ntfy</b> : ${t("L'adresse de ton sujet, par exemple https://ntfy.sh/un-nom-difficile-a-deviner.")}</p>
+    <p><b>Home Assistant</b> : ${t("Une automatisation avec un déclencheur Webhook, joignable depuis le serveur potarr. Elle reçoit event, title, message, user et server.")}</p>
+    ${admin ? "" : `<p class="muted">${t("L'adresse doit être joignable depuis Internet : une adresse locale est refusée.")}</p>`}</details>
+  <p style="margin-bottom:.3rem"><b>${t("Me prévenir quand…")}</b></p>
+  ${EVENT_LABELS.map(([k, l]) => `<label class="check"><input type="checkbox" data-ev="${k}" ${n.events.includes(k) ? "checked" : ""}> ${t(l)}</label>`).join("")}
+  ${n.error ? `<p class="small err">${t("Dernier envoi échoué :")} ${esc(tm(n.error))}</p>` : ""}
+  <div class="row tight" style="margin-top:.75rem"><button class="primary" id="n-save">${n.on ? t("Enregistrer") : t("Tester et activer")}</button>
+    ${n.on ? `<button class="sm" id="n-test">${t("Envoyer un essai")}</button><button class="sm danger" id="n-off">${t("Désactiver")}</button>` : ""}</div>
+  <p class="small" id="n-res" aria-live="polite"></p></section>`;
+let notifyFlash = "";  // survit au réaffichage de la page
+function bindNotify(n) {
+  const say = (cls, text) => { $("#n-res").className = `small ${cls}`; $("#n-res").textContent = text; };
+  const call = async (path, body, then) => {
+    say("muted", t("Envoi…"));
+    try { then(await api(path, { method: "POST", body })); } catch (e) { say("err", e.message); }
+  };
+  if (notifyFlash) { say("ok", notifyFlash); notifyFlash = ""; }
+  if (n.kind) $("#n-kind").value = n.kind;
+  $("#n-url").oninput = () => { const h = $("#n-url").value; $("#n-kind").value = /^https:\/\/([a-z]+\.)?discord(app)?\.com\//.test(h) ? "discord" : /^https?:\/\/[^/]*ntfy/.test(h) ? "ntfy" : "json"; };
+  $("#n-save").onclick = () => call("/api/account/notify", { url: $("#n-url").value.trim(), kind: $("#n-kind").value, events: [...app.querySelectorAll("[data-ev]:checked")].map((x) => x.dataset.ev) },
+    (r) => { notifyFlash = r.tested ? t("Enregistré. Un message d'essai est parti : vérifie qu'il est bien arrivé.") : t("Enregistré"); show("account/notify"); });
+  if (n.on) {
+    $("#n-test").onclick = () => call("/api/account/notify/test", {}, () => say("ok", t("Message envoyé.")));
+    $("#n-off").onclick = () => call("/api/account/notify", { off: true }, () => show("account/notify"));
+  }
+}
 views.account = async () => {
   const ok = live(), a = await api("/api/account");
   if (!ok()) return;
@@ -783,7 +831,7 @@ views.account = async () => {
   const fresh = a.agent.online;
   app.innerHTML = `
     <h1>${esc(a.username)}</h1>
-    ${tabBar([["arr", "Radarr / Sonarr"], ["agent", t("Mon agent")], ["prefs", t("Préférences")], ["security", t("Sécurité")], ["info", t("Informations")]])}
+    ${tabBar([["arr", "Radarr / Sonarr"], ["agent", t("Mon agent")], ["prefs", t("Préférences")], ["notify", t("Notifications")], ["security", t("Sécurité")], ["info", t("Informations")]])}
     <section class="card" data-tab="arr">
       <h2>${t("Brancher Radarr et Sonarr")}</h2>
       <p class="muted small">${t("Radarr / Sonarr → Réglages → Indexeurs → + → Torznab. Tes potes y apparaîtront à côté de tes trackers. Le client de téléchargement reste ton qBittorrent habituel.")}</p>
@@ -804,7 +852,9 @@ views.account = async () => {
       <div class="row between tight"><h2 style="margin:0">${t("Mon agent")}</h2>${a.agent.registered ? `<span class="pill ${fresh ? "on" : "off"}">${fresh ? t("en ligne") : t("hors ligne")}</span>` : `<span class="pill">${t("aucun")}</span>`}</div>
       ${a.agent.registered ? `
         <p class="meta" style="margin-top:.5rem">${esc(a.agent.name || "")} · ${t("version {v}", { v: esc(a.agent.version || "?") })} · ${t("vu {when}", { when: ago(a.agent.seen_at) })}${a.agent.url ? ` · <a href="${esc(a.agent.url)}" target="_blank" rel="noopener">${t("ouvrir l'agent ↗")}</a>` : ""}</p>
-        <ul class="list">${svc("radarr", "Radarr")}${svc("sonarr", "Sonarr")}${svc("qbittorrent", "qBittorrent")}</ul>
+        <ul class="list">${svc("radarr", "Radarr")}${svc("sonarr", "Sonarr")}${svc("qbittorrent", "qBittorrent")}<li><span>${t("Port de qBittorrent vu d'Internet")}</span><span id="port-pill">${portPill(a.agent.port)}</span></li></ul>
+        <p class="small ${a.agent.port.state === "closed" ? "err" : "muted"}" id="port-why">${portWhy(a.agent.port)}</p>
+        <button class="sm" id="port-go" style="margin-bottom:.75rem">${t("Retester le port")}</button>
         <p class="small muted">${t("Je partage {total} fichier(s), dont {ready} prêt(s) à être téléchargé(s).", { total: a.shared.total, ready: a.shared.ready })}${s.hashing && s.hashing.pending ? " " + t("Préparation en cours : {n} restant(s).", { n: s.hashing.pending }) : ""}</p>
         ${(s.errors || []).map((e) => `<p class="small err">${esc(tm(e))}</p>`).join("")}`
       : `<p class="muted small">${t("Ce compte n'a pas d'agent.")}${a.is_admin ? " " + t("Pour partager ta bibliothèque toi aussi : installe l'agent, et à l'étape Serveur de son assistant <b>laisse le code d'invitation vide</b> puis mets ton identifiant et ton mot de passe admin. L'agent se rattache à ce compte.") : ""}</p>`}
@@ -824,6 +874,7 @@ views.account = async () => {
       <p class="err" id="pwe"></p>
       <button class="sm" id="pwgo">${t("Changer le mot de passe")}</button>
     </section>
+    ${notifyCard(a.notify, a.is_admin)}
     ${passkeyCard(a)}
     ${totpCard(a.totp, a.recovery_left, t("Elle protège ce site ; ton agent a la sienne, à part."))}
     ${infoCard([[t("Version du serveur"), ME?.version, "server"], ...(a.agent.version ? [[t("Version de ton agent"), a.agent.version, "agent"]] : [])])}`;
@@ -838,6 +889,19 @@ views.account = async () => {
     show("account/prefs");
   };
   bindTabs("account");
+  bindNotify(a.notify);
+  if ($("#port-go")) {
+    const watch = async (tries) => {
+      const p = (await api("/api/account")).agent.port;
+      if (!ok() || !$("#port-pill")) return;
+      $("#port-pill").innerHTML = portPill(p); $("#port-why").textContent = portWhy(p); $("#port-why").className = `small ${p.state === "closed" ? "err" : "muted"}`;
+      const busy = p.state === "unknown" && (p.reason === "testing" || p.reason === "waiting");
+      $("#port-go").disabled = busy && tries > 0;
+      if (busy && tries > 0) setTimeout(() => watch(tries - 1).catch(() => {}), 5000);
+    };
+    $("#port-go").onclick = async () => { $("#port-go").disabled = true; await api("/api/account/port-check", { method: "POST" }).catch(() => {}); watch(50).catch(() => {}); };
+    if (a.agent.port.reason === "testing") watch(50).catch(() => {});
+  }
   bindTotp(a.totp, () => show("account/security"));
   bindPasskeys(() => show("account/security"));
   bindCopy();
@@ -861,7 +925,7 @@ views.admin = async () => {
     <tr>
       <td><b>${esc(u.username)}</b>${u.is_admin ? ' <span class="pill">admin</span>' : ""}${u.totp ? ` <span class="pill on">2FA</span>` : ""}${u.banned ? ` <span class="pill off">${t("suspendu")}</span>` : ""}<div class="meta">${esc(u.agent_name || "")}</div></td>
       <td>${u.agent_seen_at ? `<span class="pill ${u.online ? "on" : "off"}">${u.online ? t("en ligne") : t("hors ligne")}</span><div class="meta">${t("vu {when}", { when: ago(u.agent_seen_at) })}${u.agent_version ? " · v" + esc(u.agent_version) : ""}</div>` : `<span class="meta">${t("pas d'agent")}</span>`}
-        ${["radarr", "sonarr", "qbittorrent"].filter((k) => k in u.services).map((k) => `<span class="pill ${u.services[k] ? "on" : "off"}">${k}</span>`).join(" ")}
+        ${["radarr", "sonarr", "qbittorrent"].filter((k) => k in u.services).map((k) => `<span class="pill ${u.services[k] ? "on" : "off"}">${k}</span>`).join(" ")} ${u.port.state === "unknown" ? "" : portPill(u.port)}
         ${u.errors.map((e) => `<div class="small err">${esc(tm(e))}</div>`).join("")}</td>
       <td>${u.items}<div class="meta">${t("{n} prêts", { n: u.ready })}</div></td>
       <td>${u.is_admin ? "" : `<div class="row tight">

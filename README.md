@@ -62,6 +62,8 @@ Each member adds potarr as a Torznab indexer in Radarr and Sonarr. Releases shar
 - **Download one specific release** from a member, then imported by Radarr / Sonarr
 - **Add to Radarr / Sonarr** from any details page (whole title or one season), optionally **through Seerr** (Overseerr / Jellyseerr)
 - What a friend searches for is prepared first on the members who have it
+- **qBittorrent port test** from the internet, to spot a member the others cannot reach
+- **Notifications** per member to Discord, ntfy or a JSON webhook (agent offline, missing folder, closed port, finished download)
 - qBittorrent 4.5+ and 5.x (password or API key), Radarr v3+, Sonarr v3/v4
 - Light, dark and **OLED black** themes · English and French, [more welcome](#translations)
 - Docker images for `amd64` and `arm64`

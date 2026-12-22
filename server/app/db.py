@@ -199,7 +199,8 @@ MIGRATIONS = {
     "users": {"agent_url": "TEXT", "lang": "TEXT", "show_recent": "INTEGER", "seerr_url": "TEXT",
               "radarr_url": "TEXT", "sonarr_url": "TEXT", "totp_secret": "TEXT", "totp_pending": "TEXT",
               "totp_recovery": "TEXT", "totp_last": "INTEGER NOT NULL DEFAULT 0",
-              "webauthn_id": "TEXT", "session_salt": "TEXT"},
+              "webauthn_id": "TEXT", "session_salt": "TEXT",
+              "notify_url": "TEXT", "notify_kind": "TEXT", "notify_events": "TEXT", "notify_state": "TEXT", "notify_error": "TEXT"},
     "items": {"priority_at": "INTEGER", "slug": "TEXT", "rt": "INTEGER"},
     "requests": {"info_hash": "TEXT"},  # une release précise, au lieu du titre
     "meta": {"trailer": "TEXT",  # NULL = pas encore cherchée, "" = aucune

@@ -11,13 +11,15 @@ from flask.sessions import SecureCookieSessionInterface
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from . import db
+from .notify import Notifier
 from .passkeys import Challenges
+from .ports import Ports
 from .sso import Connects
 from .ratelimit import Limiter
 from .tmdb import Enricher
 from .tracker import Swarms
 
-VERSION = "0.10.0"
+VERSION = "0.11.0"
 
 
 SECURITY_HEADERS = {
@@ -118,6 +120,9 @@ def create_app() -> Flask:
         return manual or app.wan_auto["ip"]
 
     app.wan_ip = wan_ip
+    app.ports = Ports(wan_ip)
+    app.notify_tries = Limiter()
+    app.notifier = Notifier(app)
 
     def detect_wan():
         # IP publique de ce réseau, pour présenter ton propre qBit à tes potes
@@ -135,13 +140,14 @@ def create_app() -> Flask:
 
     from .agent_api import bp as agent_bp
     from .history import bp as history_bp
+    from .notify import bp as notify_bp
     from .passkeys import bp as passkeys_bp
     from .sso import bp as sso_bp
     from .torznab import bp as torznab_bp
     from .tracker import bp as tracker_bp
     from .web_api import bp as web_bp
 
-    for bp in (web_bp, agent_bp, torznab_bp, tracker_bp, passkeys_bp, history_bp, sso_bp):
+    for bp in (web_bp, agent_bp, torznab_bp, tracker_bp, passkeys_bp, history_bp, sso_bp, notify_bp):
         app.register_blueprint(bp)
 
     with app.app_context():

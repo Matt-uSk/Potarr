@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.11.0
+- Port de qBittorrent : le serveur vérifie qu'il est joignable depuis Internet et l'affiche (Mon compte → Mon agent, accueil de l'agent, Administration). Pour un membre sur le réseau du serveur, l'agent d'un pote fait le test. Agents en 0.11.0
+- Catalogue : filtre « Mieux que ma version », pour ce que tu as déjà mais qu'un pote a en meilleure résolution ; ces releases sont marquées sur la fiche
+- Notifications (Mon compte → Notifications) vers Discord, ntfy ou un webhook JSON : agent hors ligne, dossier disparu, port fermé, téléchargement terminé
+
 ## v0.10.0
 - Agent : « Se connecter avec le serveur », à activer dans Réglages → Sécurité. Ta session du serveur (passkey ou double authentification comprise) ouvre l'agent, sans deuxième code. Désactivé par défaut ; le mot de passe de l'agent reste valable. Serveur et agent en 0.10.0
 

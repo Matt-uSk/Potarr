@@ -45,10 +45,12 @@ def record(conn, ih, name, size, uid, left, event, uploaded, before, seeding):
                      "WHERE info_hash=? AND user_id=? AND state='active'", (left, now, ih, uid))
     else:
         # La vitesse n'est juste que si le client signale la fin au moment où elle arrive.
-        conn.execute("UPDATE transfers SET state='done', left_bytes=0, finished_at=?, updated_at=?, "
+        cur = conn.execute("UPDATE transfers SET state='done', left_bytes=0, finished_at=?, updated_at=?, "
                      "speed=CASE WHEN ? THEN first_left / MAX(1, ? - started_at) END "
                      "WHERE info_hash=? AND user_id=? AND state='active'",
                      (now, now, event == "completed", now, ih, uid))
+        if cur.rowcount and event == "completed":
+            current_app.notifier.downloaded(conn, uid, name)
     # Sources possibles, en attendant qu'elles disent combien elles ont envoyé.
     if left > 0 or event == "completed":
         for src in seeding - {uid}:

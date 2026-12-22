@@ -150,6 +150,14 @@ def heartbeat():
         "seeding": core.as_int(data.get("seeding")) or 0,
         "errors": [str(e)[:200] for e in errors[:10]],
     }
+    if core.as_int(data.get("bad_folders")) is not None:
+        status["bad_folders"] = max(0, core.as_int(data["bad_folders"]))
+    port = core.as_int(data.get("port"))
+    if "port" in data:  # absent : agent plus ancien
+        current_app.ports.heartbeat(
+            request.user["id"], request.remote_addr, port if port and 0 < port < 65536 else None,
+            status["services"].get("qbittorrent") is True, can_probe=True,
+            proxied=bool(request.headers.get("X-Forwarded-For")) and not current_app.trusted_hops)
     url = str(data.get("agent_url") or "").strip().rstrip("/")[:200]
     if not re.match(r"^https?://[^\s/]+(/[^\s]*)?$", url):
         url = None
@@ -167,7 +175,16 @@ def heartbeat():
     # L'agent n'a que cette occasion d'apprendre que la clé a été régénérée sur le site.
     public = (db.setting(db.get(), "public_url") or request.host_url).rstrip("/")
     return jsonify(ok=True, torznab={"url": f"{public}/torznab", "api_key": request.user["torznab_key"]},
-                   totp=bool(request.user["totp_secret"]))
+                   totp=bool(request.user["totp_secret"]), port=current_app.ports.view(request.user["id"]))
+
+
+@bp.post("/probe/<pid>")
+@security.agent_required
+def probe(pid):
+    """Un agent rend compte du test de port demandé pour un autre membre."""
+    ok = (request.get_json(silent=True) or {}).get("ok")
+    current_app.ports.probe_result(request.user["id"], pid, ok if isinstance(ok, bool) else None)
+    return jsonify(ok=True)
 
 
 @bp.post("/catalog")
@@ -280,7 +297,7 @@ def jobs():
         "id": r["id"], "kind": r["kind"], "tmdb_id": r["tmdb_id"], "tvdb_id": r["tvdb_id"],
         "seasons": json.loads(r["seasons"]) if r["seasons"] else None, "title": r["title"], "year": r["year"],
         "release": chosen(r),
-    } for r in reqs], priority=prio)
+    } for r in reqs], priority=prio, probes=current_app.ports.for_tester(request.user["id"]))
 
 
 @bp.post("/requests/<int:req_id>")

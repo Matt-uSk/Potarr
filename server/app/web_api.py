@@ -9,7 +9,7 @@ from urllib.parse import quote
 from flask import Blueprint, current_app, jsonify, request, send_from_directory, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import core, db, passkeys, ratelimit, security, tmdb, totp, updates
+from . import core, db, notify, passkeys, ratelimit, security, tmdb, totp, updates
 
 bp = Blueprint("web", __name__)
 
@@ -202,7 +202,7 @@ def catalog():
                GROUP BY i.kind, i.tmdb_id, i.tvdb_id, t, i.user_id"""):
         key = (s["kind"], s["tmdb_id"], s["tvdb_id"], s["t"])
         sizes[key] = max(sizes.get(key, 0), s["size"] or 0)
-    meta = _meta_lookup(conn)
+    meta, better = _meta_lookup(conn), _better(conn, me["id"])
     out = []
     for r in rows:
         k = tmdb.meta_key(r["kind"], r["tmdb_id"], r["tvdb_id"])
@@ -218,10 +218,30 @@ def catalog():
             "files": r["files"], "holders": r["holders"], "ready": r["ready"], "best": r["best"] or 0,
             "added": r["added"], "size": sizes.get((r["kind"], r["tmdb_id"], r["tvdb_id"],
                                None if r["tmdb_id"] or r["tvdb_id"] else r["title"]), 0),
-            "mine": bool(r["mine"]), "rating": m.get("rating"), "votes": m.get("votes") or 0, "rt": r["rt"],
+            "mine": bool(r["mine"]), "better": (r["kind"], r["tmdb_id"], r["tvdb_id"]) in better, "rating": m.get("rating"), "votes": m.get("votes") or 0, "rt": r["rt"],
             "members": sorted((r["members"] or "").split(","), key=str.lower) if r["members"] else [],
         })
     return jsonify(items=out, total=len(out), posters_pending=current_app.enricher.pending_count)
+
+
+def _better(conn, uid):
+    """Titles a member has in a higher resolution than mine: a film, or at least one same episode."""
+    mine, out = {}, set()
+    for r in conn.execute("SELECT kind, tmdb_id, tvdb_id, season, episodes, resolution FROM items "
+                          "WHERE user_id=? AND resolution>0 AND COALESCE(tmdb_id, tvdb_id) IS NOT NULL", (uid,)):
+        for e in json.loads(r["episodes"] or "[]") if r["kind"] == "episode" else [None]:
+            k = (r["kind"], r["tmdb_id"], r["tvdb_id"], r["season"], e)
+            mine[k] = max(mine.get(k, 0), r["resolution"])
+    for r in conn.execute("SELECT i.kind, i.tmdb_id, i.tvdb_id, i.season, i.episodes, i.resolution FROM items i "
+                          "JOIN users u ON u.id=i.user_id WHERE u.banned=0 AND i.user_id<>? AND i.resolution>0", (uid,)):
+        title = (r["kind"], r["tmdb_id"], r["tvdb_id"])
+        if title in out:
+            continue
+        for e in json.loads(r["episodes"] or "[]") if r["kind"] == "episode" else [None]:
+            if r["resolution"] > mine.get((*title, r["season"], e), 1 << 30):
+                out.add(title)
+                break
+    return out
 
 
 def _title_args():
@@ -256,6 +276,11 @@ def title():
         (kind, val),
     ).fetchall()
     releases, my_episodes, arr_url = {}, {}, None
+    my_best = {}  # résolution que j'ai : par épisode, ou pour le film
+    for r in rows:
+        if r["user_id"] == request.user["id"] and r["resolution"]:
+            for e in json.loads(r["episodes"] or "[]") if kind == "episode" else [None]:
+                my_best[(r["season"], e)] = max(my_best.get((r["season"], e), 0), r["resolution"])
     me, online = request.user, core.online_ids(conn)
     for r in rows:
         key = r["info_hash"] or f"pending:{r['user_id']}:{r['release_name']}|{r['size']}"
@@ -268,9 +293,11 @@ def title():
                 "season": r["season"], "episodes": [], "pack": False,
                 "ready": bool(r["info_hash"]), "info_hash": r["info_hash"], "holders": [],
                 "seeders": len(current_app.swarms.seeding_users(r["info_hash"]) & online) if r["info_hash"] else 0,
-                "mine": False, "online": False, "seen_at": None,
+                "mine": False, "online": False, "seen_at": None, "better": False,
             }
         rel["episodes"] = sorted(set(rel["episodes"]) | set(eps))
+        if any((r["resolution"] or 0) > my_best.get((r["season"], e), 1 << 30) for e in (eps if kind == "episode" else [None])):
+            rel["better"] = True
         if r["info_hash"] and kind == "episode" and (len(rel["episodes"]) > 1 or (
                 (r["tfiles"] or 1) > 1 and not re.search(r"S\d{1,3}E\d{1,4}", r["tname"] or "", re.I))):
             rel.update(pack=True, release_name=r["tname"], size=r["tsize"])
@@ -473,7 +500,8 @@ def account():
         tracker={"announce": f"{public}/announce", "passkey": u["passkey"]},
         agent={"name": u["agent_name"], "version": u["agent_version"], "seen_at": u["agent_seen_at"], "online": core.agent_online(u),
                "status": _status(u), "registered": bool(u["agent_token_hash"]),
-               "url": u["agent_url"]},
+               "url": u["agent_url"], "port": current_app.ports.view(u["id"])},
+        notify=notify.view(u),
         shared={"total": counts["total"] or 0, "ready": counts["ready"] or 0},
     )
 
@@ -485,6 +513,14 @@ def set_lang():
     if not LOCALE_RE.match(code):
         return jsonify(error="langue inconnue"), 400
     db.get().execute("UPDATE users SET lang=? WHERE id=?", (code, request.user["id"]))
+    return jsonify(ok=True)
+
+
+@bp.post("/api/account/port-check")
+@security.login_required
+def port_check():
+    """Nouveau test au prochain contact de l'agent (moins d'une minute)."""
+    current_app.ports.again(request.user["id"])
     return jsonify(ok=True)
 
 
@@ -585,7 +621,7 @@ def admin_overview():
             "agent_seen_at": u["agent_seen_at"],
             "online": core.agent_online(u),
             "services": st.get("services") or {}, "errors": st.get("errors") or [],
-            "hashing": st.get("hashing") or {},
+            "hashing": st.get("hashing") or {}, "port": current_app.ports.view(u["id"]),
             "items": c["total"] or 0, "ready": c["ready"] or 0,
         })
     invites = [dict(r) for r in conn.execute(
@@ -667,6 +703,7 @@ def delete_user(uid):
     if target["is_admin"]:
         return jsonify(error="On ne supprime pas l'administrateur"), 400
     current_app.swarms.drop_user(uid)
+    current_app.ports.forget(uid)
     conn.execute("DELETE FROM users WHERE id=?", (uid,))
     # les torrents qu'il a créés restent tant qu'un autre membre les détient
     conn.execute("DELETE FROM torrents WHERE id NOT IN "
