@@ -48,4 +48,19 @@ hb(seerr_url="http://192.168.1.10:5055/"); ok(seerr() == "http://192.168.1.10:50
 hb(); ok(seerr() is not None, "ancien agent sans ce champ : conservée")
 hb(seerr_url="javascript:alert(1)"); ok(seerr() is None, "adresse javascript: refusée")
 hb(seerr_url="https://s.test"); hb(seerr_url=""); ok(seerr() is None, "retirée de l'agent : lien supprimé")
+arr = lambda q: c.get("/api/title?" + q).get_json()["arr_url"]
+FILM, SERIE = "kind=movie&tmdb_id=1", "kind=episode&tvdb_id=371980"
+ok(arr(FILM) is None, "Radarr inconnu : pas de bouton")
+hb(radarr_url="http://192.168.1.10:7878/", sonarr_url="http://192.168.1.10:8989")
+ok(arr(FILM) == "http://192.168.1.10:7878/movie/1", "film à moi : lien vers sa page Radarr")
+ok(arr(SERIE) is None, "série sans nom de page (ancien agent) : pas de lien cassé")
+serie = {"id": "e1", "kind": "episode", "title": "S", "tvdb_id": 371980, "season": 1, "episodes": [1], "release_name": "S.S01E01", "size": 10, "slug": "se/ver ance"}
+c.post("/api/agent/catalog", headers=H, json={"items": [film(1), serie]})
+ok(arr(SERIE) == "http://192.168.1.10:8989/series/se%2Fver%20ance", "série à moi : lien vers sa page Sonarr, nom échappé")
+code = c.post("/api/admin/invites", json={}).get_json()["code"]
+bob = c.post("/api/agent/register", json={"invite": code, "username": "bob", "password": "motdepasse-bob", "services": {"qbittorrent": True, "radarr": True}}).get_json()
+c.post("/api/agent/catalog", headers={"Authorization": "Bearer " + bob["agent_token"]}, json={"items": [film(7)]})
+ok(arr("kind=movie&tmdb_id=7") is None, "film d'un pote que je n'ai pas : pas de bouton")
+b = app.test_client(); b.post("/api/login", json={"username": "bob", "password": "motdepasse-bob"})
+ok(b.get("/api/title?" + FILM).get_json()["arr_url"] is None, "mon adresse Radarr n'est pas montrée aux autres")
 print(f"\n{n} vérifications passées")

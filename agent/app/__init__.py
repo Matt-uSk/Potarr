@@ -7,7 +7,7 @@ from .config import Settings, State, secret_key
 from .ratelimit import Limiter
 from .worker import Agent
 
-VERSION = "0.3.8"
+VERSION = "0.3.9"
 
 SECURITY_HEADERS = {
     # Aucun script hors des fichiers de l'app : un titre, un nom de release ou une
@@ -26,7 +26,7 @@ def create_app() -> Flask:
     app = Flask(__name__, static_folder=static_dir, static_url_path="/static")
     app.secret_key = secret_key()
     app.version = VERSION
-    app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
+    app.config.update(SESSION_COOKIE_NAME="potarr_agent", SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
                       MAX_CONTENT_LENGTH=2 * 1024 * 1024)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     app.settings = Settings()

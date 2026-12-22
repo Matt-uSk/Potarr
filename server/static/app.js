@@ -490,6 +490,7 @@ async function detail(it) {
         <div class="row tight" style="margin-bottom:1rem">
           ${d.can_request ? mainButton
             : `<span class="small muted">${t("Installe l'agent pour ajouter directement à {app}.", { app: target })}</span>`}
+          ${d.arr_url ? `<a class="linkbtn" id="open-arr" href="${esc(d.arr_url)}" target="_blank" rel="noopener noreferrer">${t("Ouvrir dans {app}", { app: target })} ↗</a>` : ""}
           <span class="small" id="req-msg">${d.requests.length ? reqState(d.requests[0]) : ""}</span>
         </div>
         <div class="row tight links" style="margin-bottom:1rem">${links}</div>

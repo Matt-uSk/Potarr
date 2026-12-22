@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.3.9
+- Fiches : bouton « Ouvrir dans Radarr » ou « Ouvrir dans Sonarr » pour les titres que tu as déjà
+- Agent : adresse à utiliser pour ces boutons, dans Réglages → Général (facultatif)
+- Serveur et agent ouverts sur la même adresse IP : se connecter à l'un ne déconnecte plus de l'autre (il faudra se reconnecter une fois)
+
 ## v0.3.8
 - Vérification des mises à jour : une pastille en haut de page prévient quand une nouvelle version est sortie, et l'onglet « Informations » donne la commande à lancer
 - Sur le serveur, l'admin est prévenu pour le serveur, chaque membre pour son propre agent

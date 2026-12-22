@@ -4,6 +4,7 @@ import json
 import os
 import re
 import time
+from urllib.parse import quote
 
 from flask import Blueprint, current_app, jsonify, request, send_from_directory, session
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -219,14 +220,15 @@ def title():
     col, val = ("tmdb_id", tmdb_id) if tmdb_id else ("tvdb_id", tvdb_id)
     rows = conn.execute(
         f"""SELECT i.title, i.year, i.release_name, i.size, i.quality, i.resolution, i.languages, i.season, i.episodes,
-                   i.torrent_id, i.tvdb_id, i.tmdb_id, t.info_hash, t.name AS tname, t.files AS tfiles, t.size AS tsize,
+                   i.torrent_id, i.tvdb_id, i.tmdb_id, i.slug, t.info_hash, t.name AS tname, t.files AS tfiles, t.size AS tsize,
                    u.username, i.user_id
             FROM items i JOIN users u ON u.id=i.user_id LEFT JOIN torrents t ON t.id=i.torrent_id
             WHERE u.banned=0 AND i.kind=? AND i.{col}=?
             ORDER BY i.season, i.episodes, i.resolution DESC""",
         (kind, val),
     ).fetchall()
-    releases, my_episodes = {}, {}
+    releases, my_episodes, arr_url = {}, {}, None
+    me = request.user
     for r in rows:
         key = r["info_hash"] or f"pending:{r['user_id']}:{r['release_name']}|{r['size']}"
         eps = json.loads(r["episodes"] or "[]")
@@ -248,6 +250,10 @@ def title():
             rel["holders"].append(r["username"])
         if r["user_id"] == request.user["id"]:
             rel["mine"] = True
+            if kind == "movie" and me["radarr_url"] and r["tmdb_id"]:
+                arr_url = f"{me['radarr_url']}/movie/{r['tmdb_id']}"
+            elif kind == "episode" and me["sonarr_url"] and r["slug"]:
+                arr_url = f"{me['sonarr_url']}/series/{quote(r['slug'], safe='')}"
             if kind == "episode":  # un pack peut n'être détenu qu'en partie : on compte par épisode
                 my_episodes.setdefault(str(-1 if r["season"] is None else r["season"]), set()).update(eps)
     m = _meta_lookup(conn).get(tmdb.meta_key(kind, tmdb_id, tvdb_id)) or {}
@@ -262,7 +268,7 @@ def title():
         kind=kind, tmdb_id=tmdb_id or m.get("tmdb_id"), tvdb_id=tvdb_id or (first["tvdb_id"] if rows else None),
         releases=list(releases.values()), my_episodes={k: sorted(v) for k, v in my_episodes.items()},
         can_request=bool(request.user["agent_token_hash"]),
-        seerr_url=request.user["seerr_url"] or None,
+        seerr_url=request.user["seerr_url"] or None, arr_url=arr_url,
         requests=[{"id": r["id"], "seasons": json.loads(r["seasons"]) if r["seasons"] else None,
                    "state": r["state"], "detail": r["detail"], "at": r["updated_at"]} for r in mine_req],
     )

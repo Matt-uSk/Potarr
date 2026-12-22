@@ -287,7 +287,7 @@ def get_settings():
     v = current_app.settings.public()
     v["server"] = {"url": v["server"]["url"]}
     return jsonify(settings={k: v[k] for k in ("radarr", "sonarr", "qbit", "paths", "seeding", "hashing", "sync_minutes",
-                                               "adding", "seerr", "agent_url", "server")})
+                                               "adding", "seerr", "agent_url", "links", "server")})
 
 
 @bp.post("/api/services/check")
@@ -440,12 +440,14 @@ def save_settings():
             return jsonify(error="Indique l'adresse de Seerr pour passer par lui"), 400
     if "agent_url" in d:
         patch["agent_url"] = _clean_url(d["agent_url"])
+    if "links" in d:
+        patch["links"] = {k: _clean_url((d["links"] or {}).get(k)) for k in ("radarr", "sonarr")}
     if "paths" in d:
         patch["paths"] = {"mappings": [
             {"from": m["from"].rstrip("/"), "to": m["to"].rstrip("/")}
             for m in d["paths"].get("mappings") or [] if m.get("from") and m.get("to")]}
     current_app.settings.update(patch)
-    if set(patch) - {"agent_url", "adding", "seerr"}:
+    if set(patch) - {"agent_url", "adding", "seerr", "links"}:
         current_app.agent.sync_now.set()
     return jsonify(ok=True)
 

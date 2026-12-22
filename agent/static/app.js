@@ -480,6 +480,10 @@ views.settings = async () => {
     <section class="card" data-tab="general"><h2>${t("Adresse de cet agent")}</h2>
       <p class="small muted">${t("Sert au lien « Mon agent » sur le site du serveur. Remplie automatiquement à l'installation.")}</p>
       <label>${t("Adresse")}<input id="aurl" placeholder="http://192.168.1.10:7677" value="${esc(s.agent_url || "")}"></label></section>
+    <section class="card" data-tab="general"><h2>${t("Boutons « Ouvrir dans Radarr / Sonarr »")}</h2>
+      <p class="small muted">${t("Sur les fiches du serveur, pour les titres que tu as déjà. Laisse vide si l'adresse des connexions s'ouvre aussi dans ton navigateur ; remplis si c'est un nom de conteneur ou localhost, ou pour passer par ton adresse publique.")}</p>
+      <div class="grid2"><label>${t("Adresse de {app}", { app: "Radarr" })}<input id="lradarr" placeholder="${esc(s.radarr.url)}" value="${esc(s.links.radarr)}"></label>
+      <label>${t("Adresse de {app}", { app: "Sonarr" })}<input id="lsonarr" placeholder="${esc(s.sonarr.url)}" value="${esc(s.links.sonarr)}"></label></div></section>
     <section class="card" data-tab="sharing"><h2>${t("Chemins")}</h2>
       <p class="small muted">${t("Seulement si qBittorrent voit tes fichiers sous un autre chemin que l'agent.")}</p>
       <div class="grid2"><label>${t("Chemin côté agent")}<input id="mf" value="${esc(m.from || "")}"></label><label>${t("Chemin côté qBittorrent")}<input id="mt" value="${esc(m.to || "")}"></label></div></section>
@@ -516,6 +520,7 @@ views.settings = async () => {
         sync_minutes: +$("#sync").value, paths: { mappings: f && to ? [{ from: f, to }] : [] },
         adding: { radarr_profile: +val("#radarr-p") || 0, radarr_root: val("#radarr-r"), sonarr_profile: +val("#sonarr-p") || 0, sonarr_root: val("#sonarr-r"), via_seerr: $("#via").checked },
         seerr: { url: $("#surl").value.trim(), api_key: $("#skey").value }, agent_url: $("#aurl").value.trim(),
+        links: { radarr: $("#lradarr").value.trim(), sonarr: $("#lsonarr").value.trim() },
       } });
       $("#ok").textContent = t("Enregistré");
     } catch (e) { $("#e").textContent = e.message; }

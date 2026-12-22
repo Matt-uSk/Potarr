@@ -15,7 +15,7 @@ from .ratelimit import Limiter
 from .tmdb import Enricher
 from .tracker import Swarms
 
-VERSION = "0.3.8"
+VERSION = "0.3.9"
 
 
 SECURITY_HEADERS = {
@@ -68,7 +68,7 @@ def create_app() -> Flask:
     app.secret_key = secret
     app.version = VERSION
     app.config.update(
-        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_NAME="potarr_server", SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "0") == "1",
         PERMANENT_SESSION_LIFETIME=timedelta(days=30),

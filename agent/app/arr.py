@@ -285,7 +285,7 @@ def episodes(client, roots):
             out.append({
                 "id": f"sonarr-{f['id']}", "kind": "episode", "title": s.get("title"), "year": s.get("year"),
                 "tvdb_id": s.get("tvdbId"), "tmdb_id": s.get("tmdbId"), "imdb_id": s.get("imdbId"),
-                "season": season, "episodes": numbers,
+                "slug": s.get("titleSlug"), "season": season, "episodes": numbers,
                 "release_name": release, "size": f.get("size", 0), "quality": _quality(f),
                 "languages": _langs(f), "source_hash": _hash(rec), "added": f.get("dateAdded"),
                 "_path": f.get("path"),

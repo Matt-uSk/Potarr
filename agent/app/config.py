@@ -36,6 +36,8 @@ DEFAULTS = {
                "via_seerr": False},
     "seerr": {"url": "", "api_key": ""},
     "agent_url": "",
+    # Adresses ouvertes par le navigateur ; vide = celle des connexions, si un navigateur peut la joindre.
+    "links": {"radarr": "", "sonarr": ""},
 }
 SECRET_FIELDS = ("radarr.api_key", "sonarr.api_key", "qbit.password", "qbit.api_key",
                  "server.agent_token", "server.torznab_key", "seerr.api_key")

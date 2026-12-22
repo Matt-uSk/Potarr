@@ -323,5 +323,6 @@
   "à jour": "up to date",
   "Mise à jour v{v}": "Update v{v}",
   "Pour mettre à jour, dans le dossier du docker-compose.yml :": "To update, in the folder of your docker-compose.yml:",
-  "Agent à mettre à jour": "Agent update available"
+  "Agent à mettre à jour": "Agent update available",
+  "Ouvrir dans {app}": "Open in {app}"
 }

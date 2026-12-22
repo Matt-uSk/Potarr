@@ -13,6 +13,7 @@ import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlsplit
 
 from . import arr, seerr, torrents
 from .config import PENDING_DIR, QINDEX
@@ -28,6 +29,20 @@ SERVICE_NAMES = {"radarr": "Radarr", "sonarr": "Sonarr", "qbittorrent": "qBittor
 
 def strip_private(item):
     return {k: v for k, v in item.items() if not k.startswith("_")}
+
+
+def browser_url(cfg, name):
+    """Address of Radarr/Sonarr for a link opened in the browser, or "" if it could not work there."""
+    if not cfg[name]["enabled"]:
+        return ""
+    if cfg["links"][name]:
+        return cfg["links"][name]
+    u = urlsplit(cfg[name]["url"] or "")
+    host = u.hostname or ""
+    # « radarr » (nom de conteneur) ou localhost n'existent que du côté de l'agent.
+    if ("." not in host and ":" not in host) or host.startswith("127.") or host == "::1":
+        return ""
+    return f"{u.scheme}://{u.netloc.rpartition('@')[2]}{u.path}".rstrip("/")
 
 
 class Agent:
@@ -544,7 +559,9 @@ class Agent:
                 p = self.status["prepare"]
                 self.server().heartbeat({
                     "version": self.version, "agent_url": self.cfg().get("agent_url") or None,
-                    "seerr_url": self.cfg()["seerr"]["url"] or "", "services": self.status["services"], "seeding": seeding,
+                    "seerr_url": self.cfg()["seerr"]["url"] or "",
+                    "radarr_url": browser_url(self.cfg(), "radarr"), "sonarr_url": browser_url(self.cfg(), "sonarr"),
+                    "services": self.status["services"], "seeding": seeding,
                     "hashing": {"pending": p["queue"] + (1 if p["current"] else 0), "current": p["current"]},
                     "errors": [e["msg"] for e in list(self.status["errors"])[:5]],
                 })
@@ -557,7 +574,7 @@ class Agent:
                 self.error(f"heartbeat : {exc}")
             time.sleep(60)
 
-    version = "0.3.8"
+    version = "0.3.9"
 
 
 def _complete(t):

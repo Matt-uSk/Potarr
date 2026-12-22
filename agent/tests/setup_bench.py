@@ -110,7 +110,7 @@ sonarr = {
     "api_key": "sonarr-key",
     "roots": [f"{D}/media/series"],
     "movies": [],
-    "series": [{"id": 7, "title": "Severance", "year": 2022, "tvdbId": 371980, "tmdbId": 95396,
+    "series": [{"id": 7, "title": "Severance", "titleSlug": "severance", "year": 2022, "tvdbId": 371980, "tmdbId": 95396,
                 "rootFolderPath": f"{D}/media/series", "statistics": {"episodeFileCount": 1}}],
     "episodes": [{"id": 70, "seriesId": 7, "episodeNumber": 3, "seasonNumber": 1, "episodeFileId": 700}],
     "episodefiles": [{"id": 700, "seriesId": 7, "seasonNumber": 1, "path": lib_s, "size": os.path.getsize(lib_s),

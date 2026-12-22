@@ -105,4 +105,6 @@ while time.time() < end and not bob.get(f"{SRV}/api/me").json()["user"]["agent_u
     time.sleep(3)
 ok(bob.get(f"{SRV}/api/me").json()["user"]["agent_url"] == "http://192.168.0.50:7677", "adresse de l'agent transmise au serveur (lien « Mon agent »)")
 ok(ag.get(f"{AG}/api/status").json()["server"]["url"] == SRV, "adresse du serveur dans le tableau de bord de l'agent")
+ag.post(f"{AG}/api/settings", json={"links": {"radarr": "http://192.168.0.50:7878/", "sonarr": "javascript:alert(1)"}})
+ok(ag.get(f"{AG}/api/settings").json()["settings"]["links"] == {"radarr": "http://192.168.0.50:7878", "sonarr": ""}, "adresses « Ouvrir dans… » enregistrées et relues, adresse invalide refusée")
 print(f"\n{n} vérifications passées")
