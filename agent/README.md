@@ -139,7 +139,7 @@ Dans **Réglages** :
 | Hacher les fichiers absents de qBittorrent | oui | Le décocher rend ces fichiers invisibles pour tes potes |
 | Débit maximal de lecture | 100 Mo/s | Pour ne pas saturer ton NAS pendant le hachage (0 = illimité) |
 | Synchroniser toutes les X minutes | 30 | Fréquence d'envoi du catalogue |
-| Ajouts depuis le catalogue | premier profil et premier dossier | Profil et dossier Radarr/Sonarr des ajouts faits depuis le site, ou passage par Seerr |
+| Ajouts depuis le catalogue | premier profil et premier dossier | Profil et dossier Radarr/Sonarr des ajouts faits depuis le site, ou passage par Seerr (à configurer d'abord dans Connexions) |
 | Adresse de cet agent | remplie à l'installation | Le lien « Mon agent » sur le site du serveur |
 
 Le thème (automatique, clair, sombre ou noir OLED) se choisit en haut à droite, sur l'agent comme sur le serveur.

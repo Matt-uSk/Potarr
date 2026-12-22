@@ -418,14 +418,21 @@ function connections(s) {
       <label class="check"><input type="checkbox" data-f="use_key" ${useKey ? "checked" : ""}> ${t("Utiliser une clé API (qBittorrent 5.2 et plus)")}</label>
       <div class="grid2" data-mode="pwd" ${useKey ? "hidden" : ""}>${field("qbittorrent", "username", t("Utilisateur"), s.qbit.username)}${field("qbittorrent", "password", t("Mot de passe"), s.qbit.password, "password")}</div>
       <div data-mode="key" ${useKey ? "" : "hidden"}>${field("qbittorrent", "api_key", t("Clé API"), s.qbit.api_key, "password")}</div>`)}
+    ${card("seerr", t("Seerr (facultatif)"), true, `<p class="small muted">${t("L'adresse seule suffit pour avoir un lien « Seerr » sur chaque fiche du serveur.")} ${t("Ajoute la clé API pour pouvoir y faire passer tes ajouts (onglet Ajouts). Vide l'adresse pour ne plus l'utiliser.")}</p>
+      <div class="grid2">${field("seerr", "url", t("Adresse de Seerr"), s.seerr.url)}${field("seerr", "api_key", t("Clé API (Seerr → Réglages → Général)"), s.seerr.api_key, "password")}</div>`)}
     ${card("server", t("Serveur potarr"), true, field("server", "url", t("Adresse du serveur"), s.server.url))}</section>`;
 }
-function bindConnections(status) {
+function viaState(ready) {
+  $("#via").disabled = !ready; $("#via-how").hidden = ready;
+  if (!ready) $("#via").checked = false;
+}
+function bindConnections(status, s) {
   const pill = (el, on, text) => { const p = el.querySelector("[data-pill]"); p.className = `pill ${on === true ? "on" : on === false ? "off" : ""}`; p.textContent = text; };
   app.querySelectorAll("[data-conn]").forEach((el) => {
     const n = el.dataset.conn, q = (x) => el.querySelector(x), res = q("[data-res]");
     const state = n === "server" ? status.server.ok : status.services[n];
-    pill(el, state ?? undefined, state === true ? t("joignable") : state === false ? t("injoignable") : t("non utilisé"));
+    if (n === "seerr") pill(el, undefined, s.seerr.url ? t("configuré") : t("non utilisé"));
+    else pill(el, state ?? undefined, state === true ? t("joignable") : state === false ? t("injoignable") : t("non utilisé"));
     const why = n === "server" ? status.server.error : (status.service_errors || {})[n];
     if (why) { el.open = true; res.className = "small err"; res.textContent = tm(why); }
     const mode = q('[data-f="use_key"]');
@@ -443,7 +450,11 @@ function bindConnections(status) {
       res.textContent = !r.ok ? tm(r.error) : r.disabled ? t("Désactivé") : r.saved ? `${r.version} · ${t("Enregistré")}` : r.version;
       q("[data-warn]").textContent = tm(r.warning || "");
       if (r.root_folders) q(".roots").innerHTML = `<p class="small muted" style="margin-bottom:.4rem">${t("Dossiers à partager")}</p>` + r.root_folders.map((p) => `<label class="check"><input type="checkbox" data-root="${esc(p)}" ${r.chosen.includes(p) ? "checked" : ""}> <span class="mono">${esc(p)}</span></label>`).join("");
-      if (r.saved) pill(el, true, t("joignable")); else if (r.disabled) pill(el, undefined, t("non utilisé"));
+      if (n === "seerr" && (r.saved || r.disabled)) {
+        if (r.disabled) { q('[data-f="url"]').value = ""; q('[data-f="api_key"]').value = ""; }
+        viaState(!!(q('[data-f="url"]').value.trim() && q('[data-f="api_key"]').value));
+      }
+      if (r.saved) { if (n === "seerr") pill(el, undefined, t("configuré")); else pill(el, true, t("joignable")); } else if (r.disabled) pill(el, undefined, t("non utilisé"));
     }));
   });
 }
@@ -468,15 +479,8 @@ views.settings = async () => {
     <section class="card" data-tab="adding"><h2>${t("Ajouts depuis le catalogue")}</h2>
       <p class="small muted">${t("Le bouton « Ajouter à Radarr / Sonarr » d'une fiche du serveur passe par cet agent. Choisis où vont les ajouts.")}</p>
       <div id="arr-opts" class="small muted">${t("Chargement des profils…")}</div>
-      <h2 style="margin-top:1rem">${t("Seerr (facultatif)")}</h2>
-      <p class="small muted">${t("L'adresse seule suffit pour avoir un lien « Seerr » sur chaque fiche du serveur.")}</p>
-      <div id="seerr">
-        <div class="grid2"><label>${t("Adresse de Seerr")}<input id="surl" placeholder="http://192.168.1.10:5055" value="${esc(s.seerr.url)}"></label>
-        <label>${t("Clé API (Seerr → Réglages → Général)")}<input id="skey" type="password" value="${esc(s.seerr.api_key)}"></label></div>
-        <div class="row tight"><button class="sm" id="stest">${t("Tester")}</button><span id="sres" class="small"></span></div>
         <label class="check"><input type="checkbox" id="via" ${s.adding.via_seerr ? "checked" : ""}> ${t("Faire passer les ajouts par Seerr (Overseerr / Jellyseerr)")}</label>
-        <p class="small muted">${t("Seerr applique alors ses propres règles (approbation, serveur, profil).")}</p>
-      </div></section>
+        <p class="small muted">${t("Seerr applique alors ses propres règles (approbation, serveur, profil).")} <span id="via-how">${t("Pour l'activer, renseigne l'adresse et la clé API de Seerr dans l'onglet Connexions.")}</span></p></section>
     <section class="card" data-tab="general"><h2>${t("Adresse de cet agent")}</h2>
       <p class="small muted">${t("Sert au lien « Mon agent » sur le site du serveur. Remplie automatiquement à l'installation.")}</p>
       <label>${t("Adresse")}<input id="aurl" placeholder="http://192.168.1.10:7677" value="${esc(s.agent_url || "")}"></label></section>
@@ -492,13 +496,9 @@ views.settings = async () => {
   // Les connexions s'enregistrent une par une, après leur test ; un seul bouton vaut pour les autres onglets.
   bindTabs("settings", (id) => { $("#savebar").hidden = id === "connections" || id === "info"; });
   $("#lang").onchange = async (e) => { await setLang(e.target.value); show("settings/general"); };
-  bindConnections(status);
+  bindConnections(status, s);
+  viaState(!!(s.seerr.url && s.seerr.api_key));
   bindCopy();
-  $("#stest").onclick = async () => {
-    $("#sres").className = "small muted"; $("#sres").textContent = t("Test…");
-    const r = await api("/api/seerr/test", { method: "POST", body: { url: $("#surl").value.trim(), api_key: $("#skey").value } });
-    $("#sres").className = r.ok ? "small ok" : "small err"; $("#sres").textContent = r.ok ? `Seerr ${r.version}` : tm(r.error);
-  };
   const opts = await api("/api/arr-options").catch(() => ({}));
   const block = (name, label) => {
     const o = opts[name];
@@ -519,7 +519,7 @@ views.settings = async () => {
         seeding: { idle_days: +$("#idle").value }, hashing: { enabled: $("#hon").checked, max_mbps: +$("#mbps").value },
         sync_minutes: +$("#sync").value, paths: { mappings: f && to ? [{ from: f, to }] : [] },
         adding: { radarr_profile: +val("#radarr-p") || 0, radarr_root: val("#radarr-r"), sonarr_profile: +val("#sonarr-p") || 0, sonarr_root: val("#sonarr-r"), via_seerr: $("#via").checked },
-        seerr: { url: $("#surl").value.trim(), api_key: $("#skey").value }, agent_url: $("#aurl").value.trim(),
+        agent_url: $("#aurl").value.trim(),
         links: { radarr: $("#lradarr").value.trim(), sonarr: $("#lsonarr").value.trim() },
       } });
       $("#ok").textContent = t("Enregistré");

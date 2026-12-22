@@ -183,7 +183,6 @@
   "Identifiants incorrects": "Wrong username or password",
   "identifiants qBittorrent refusés": "qBittorrent credentials rejected",
   "Il faut au moins Radarr ou Sonarr": "You need at least Radarr or Sonarr",
-  "Indique l'adresse de Seerr pour passer par lui": "Enter Seerr's address to go through it",
   "l'adresse doit commencer par http:// ou https://": "the address must start with http:// or https://",
   "L'agent est déjà configuré": "The agent is already configured",
   "l'URL doit commencer par http:// ou https://": "the URL must start with http:// or https://",
@@ -283,5 +282,12 @@
   "Boutons « Ouvrir dans Radarr / Sonarr »": "“Open in Radarr / Sonarr” buttons",
   "Adresse de {app}": "{app} address",
   "Sur les fiches du serveur, pour les titres que tu as déjà. Laisse vide si l'adresse des connexions s'ouvre aussi dans ton navigateur ; remplis si c'est un nom de conteneur ou localhost, ou pour passer par ton adresse publique.": "On the server's title pages, for what you already have. Leave empty if the address used in Connections also opens in your browser; fill it in if that is a container name or localhost, or to use your public address.",
-  "réponse inattendue à cette adresse (HTTP {a}) : est-ce bien l'interface web de qBittorrent ?": "unexpected reply at this address (HTTP {a}): is this really the qBittorrent web interface?"
+  "réponse inattendue à cette adresse (HTTP {a}) : est-ce bien l'interface web de qBittorrent ?": "unexpected reply at this address (HTTP {a}): is this really the qBittorrent web interface?",
+  "Il faut la clé API : tes ajouts passent par Seerr": "The API key is needed: your additions go through Seerr",
+  "Sans clé API : le lien sur les fiches marche, mais pas les ajouts par Seerr.": "Without an API key, the link on title pages works but additions through Seerr don't.",
+  "L'agent ne joint pas cette adresse. Le lien marchera si ton navigateur, lui, peut l'ouvrir.": "The agent can't reach this address. The link will work if your browser can open it.",
+  "Pour passer par Seerr, renseigne d'abord son adresse et sa clé API dans Connexions": "To go through Seerr, first enter its address and API key in Connections",
+  "Pour l'activer, renseigne l'adresse et la clé API de Seerr dans l'onglet Connexions.": "To turn it on, enter Seerr's address and API key in the Connections tab.",
+  "Ajoute la clé API pour pouvoir y faire passer tes ajouts (onglet Ajouts). Vide l'adresse pour ne plus l'utiliser.": "Add the API key to be able to send your additions through it (Adding tab). Clear the address to stop using it.",
+  "configuré": "configured"
 }

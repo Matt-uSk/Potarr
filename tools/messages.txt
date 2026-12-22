@@ -27,7 +27,10 @@ Clé TMDB refusée
 langue inconnue
 titre invalide
 saisons invalides
-Indique l'adresse de Seerr pour passer par lui
+Il faut la clé API : tes ajouts passent par Seerr
+Sans clé API : le lien sur les fiches marche, mais pas les ajouts par Seerr.
+L'agent ne joint pas cette adresse. Le lien marchera si ton navigateur, lui, peut l'ouvrir.
+Pour passer par Seerr, renseigne d'abord son adresse et sa clé API dans Connexions
 Il faut au moins Radarr ou Sonarr
 l'URL doit commencer par http:// ou https://
 l'adresse doit commencer par http:// ou https://

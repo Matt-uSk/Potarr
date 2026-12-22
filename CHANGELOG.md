@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.3.13
+- Agent : Seerr se règle dans l'onglet Connexions, avec les autres services ; l'onglet Ajouts garde seulement la case pour y faire passer les ajouts
+
 ## v0.3.12
 - Catalogue : tri par taille, plus petits d'abord
 - Tri par taille : un titre que plusieurs potes ont n'est plus compté plusieurs fois

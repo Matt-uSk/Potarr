@@ -232,7 +232,6 @@
   "Identifiants incorrects": "Wrong username or password",
   "identifiants qBittorrent refusés": "qBittorrent credentials rejected",
   "Il faut au moins Radarr ou Sonarr": "You need at least Radarr or Sonarr",
-  "Indique l'adresse de Seerr pour passer par lui": "Enter Seerr's address to go through it",
   "l'adresse doit commencer par http:// ou https://": "the address must start with http:// or https://",
   "L'agent est déjà configuré": "The agent is already configured",
   "l'URL doit commencer par http:// ou https://": "the URL must start with http:// or https://",
@@ -327,5 +326,9 @@
   "Ouvrir dans {app}": "Open in {app}",
   "Personne en ligne n'a ce titre pour l'instant : {app} prendra une release ailleurs s'il en trouve une.": "Nobody online has this title right now: {app} will take a release from elsewhere if it finds one.",
   "réponse inattendue à cette adresse (HTTP {a}) : est-ce bien l'interface web de qBittorrent ?": "unexpected reply at this address (HTTP {a}): is this really the qBittorrent web interface?",
-  "Taille, plus petits d'abord": "Size, smallest first"
+  "Taille, plus petits d'abord": "Size, smallest first",
+  "Il faut la clé API : tes ajouts passent par Seerr": "The API key is needed: your additions go through Seerr",
+  "Sans clé API : le lien sur les fiches marche, mais pas les ajouts par Seerr.": "Without an API key, the link on title pages works but additions through Seerr don't.",
+  "L'agent ne joint pas cette adresse. Le lien marchera si ton navigateur, lui, peut l'ouvrir.": "The agent can't reach this address. The link will work if your browser can open it.",
+  "Pour passer par Seerr, renseigne d'abord son adresse et sa clé API dans Connexions": "To go through Seerr, first enter its address and API key in Connections"
 }

@@ -351,6 +351,31 @@ def service_edit(name):
         if save:
             settings.update({"qbit": q})
         reply = {"version": f"qBittorrent {version}", "warning": warn}
+    elif name == "seerr":
+        if save and not str(d.get("url") or "").strip():
+            settings.update({"seerr": {"url": "", "api_key": ""}, "adding": {"via_seerr": False}})
+            return jsonify(ok=True, disabled=True)
+        if not url:
+            return jsonify(ok=False, error="l'adresse doit commencer par http:// ou https://")
+        key, warn = _secret(d.get("api_key"), c["seerr"]["api_key"]), None
+        if not key and c["adding"]["via_seerr"]:
+            return jsonify(ok=False, error="Il faut la clé API : tes ajouts passent par Seerr")
+        try:
+            client = Seerr(url, key, timeout=15)
+            version = f"Seerr {client.status()['version']}"
+            if key:
+                client.check_key()
+            else:
+                warn = "Sans clé API : le lien sur les fiches marche, mais pas les ajouts par Seerr."
+        except SeerrError as exc:
+            if key:
+                return jsonify(ok=False, error=str(exc))
+            # Lien seul : c'est le navigateur qui doit joindre Seerr, pas l'agent.
+            version, warn = "Seerr", "L'agent ne joint pas cette adresse. Le lien marchera si ton navigateur, lui, peut l'ouvrir."
+        if save:
+            settings.update({"seerr": {"url": url, "api_key": key}})
+            return jsonify(ok=True, saved=True, version=version, warning=warn)
+        reply = {"version": version, "warning": warn}
     elif name == "server":
         if not url:
             return jsonify(ok=False, error="l'adresse doit commencer par http:// ou https://")
@@ -391,21 +416,6 @@ def arr_options():
     return jsonify(out)
 
 
-@bp.post("/api/seerr/test")
-@login_required
-def seerr_test():
-    d = request.get_json(silent=True) or {}
-    stored = current_app.settings.get()["seerr"]
-    key = stored["api_key"] if Settings.masked(d.get("api_key")) or not d.get("api_key") else d["api_key"].strip()
-    try:
-        client = Seerr((d.get("url") or "").strip(), key, timeout=15)
-        info = client.status()
-        client.check_key()
-    except SeerrError as exc:
-        return jsonify(ok=False, error=str(exc))
-    return jsonify(ok=True, version=info["version"])
-
-
 @bp.post("/api/settings")
 @login_required
 def save_settings():
@@ -420,7 +430,6 @@ def save_settings():
         patch["sync_minutes"] = max(5, min(1440, int(d["sync_minutes"] or 30)))
     if "adding" in d:
         a = d["adding"] or {}
-        cur = current_app.settings.get()["adding"]
         patch["adding"] = {}
         for k in ("radarr_profile", "sonarr_profile"):
             if k in a:
@@ -430,14 +439,9 @@ def save_settings():
                 patch["adding"][k] = str(a[k] or "")
         if "via_seerr" in a:
             patch["adding"]["via_seerr"] = bool(a["via_seerr"])
-        via = patch["adding"].get("via_seerr", cur.get("via_seerr"))
-    if "seerr" in d:
-        sv = d["seerr"] or {}
-        patch["seerr"] = {"url": _clean_url(sv.get("url"))}
-        if not Settings.masked(sv.get("api_key")):
-            patch["seerr"]["api_key"] = str(sv.get("api_key") or "").strip()
-        if "adding" in d and via and not patch["seerr"]["url"]:
-            return jsonify(error="Indique l'adresse de Seerr pour passer par lui"), 400
+        sv = current_app.settings.get()["seerr"]
+        if patch["adding"].get("via_seerr") and not (sv["url"] and sv["api_key"]):
+            return jsonify(error="Pour passer par Seerr, renseigne d'abord son adresse et sa clé API dans Connexions"), 400
     if "agent_url" in d:
         patch["agent_url"] = _clean_url(d["agent_url"])
     if "links" in d:
@@ -447,7 +451,7 @@ def save_settings():
             {"from": m["from"].rstrip("/"), "to": m["to"].rstrip("/")}
             for m in d["paths"].get("mappings") or [] if m.get("from") and m.get("to")]}
     current_app.settings.update(patch)
-    if set(patch) - {"agent_url", "adding", "seerr", "links"}:
+    if set(patch) - {"agent_url", "adding", "links"}:
         current_app.agent.sync_now.set()
     return jsonify(ok=True)
 
