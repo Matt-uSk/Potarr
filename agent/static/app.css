@@ -134,3 +134,11 @@ details.conn .check { margin-bottom: .5rem; }
 /* Filtres de l'historique : côte à côte, pas sur toute la largeur */
 .filters select { width: auto; }
 .filters { margin-bottom: .75rem; align-items: center; }
+
+/* accès aux fichiers */
+.path { display: flex; gap: .7rem; padding: .6rem 0; border-bottom: 1px solid var(--line); }
+.path > b { color: var(--muted); } .path.ok > b { color: var(--teal); } .path.error > b { color: var(--red); }
+.path .why { color: var(--muted); } .path.error .why { color: var(--ink); }
+.path > div { min-width: 0; }
+.fix { margin: .75rem 0; } .fix > summary { cursor: pointer; }
+.keybox pre { flex: 1; margin: 0; white-space: pre-wrap; min-width: 0; }

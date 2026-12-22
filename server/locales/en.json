@@ -187,7 +187,6 @@
   "approuvée": "approved",
   "Aucun agent rattaché à ton compte : installe l'agent pour pouvoir ajouter des titres.": "No agent linked to your account: install the agent to be able to add titles.",
   "aucun dossier racine": "no root folder",
-  "aucun fichier connu dans ce dossier": "no known file in this folder",
   "aucun profil de qualité": "no quality profile",
   "ce serveur potarr n'est pas encore configuré": "this potarr server isn't configured yet",
   "certificat HTTPS du serveur refusé": "server HTTPS certificate rejected",
@@ -286,7 +285,6 @@
   "{a} : choisis au moins un dossier à partager": "{a}: pick at least one folder to share",
   "{a} : saison {b} suivie, recherche lancée": "{a}: season {b} monitored, search started",
   "{a} : saisons {b} suivies, recherche lancée": "{a}: seasons {b} monitored, search started",
-  "{a} illisible ici — monte le volume au même chemin que dans {b}": "{a} can't be read here — mount the volume at the same path as in {b}",
   "échec : {a}": "failed: {a}",
   "élément absent du catalogue local (resynchronisation en cours ?)": "item missing from the local catalogue (resync in progress?)",
   "Trop d'essais : réessaie dans {a} min": "Too many attempts: try again in {a} min",
@@ -440,5 +438,7 @@
   "{n} titre chez les potes": "{n} title from friends",
   "{n} titres chez les potes": "{n} titles from friends",
   "Toute sa filmographie sur TMDB": "Full filmography on TMDB",
-  "Personne inconnue": "Unknown person"
+  "Personne inconnue": "Unknown person",
+  "accès aux fichiers : {a}": "file access: {a}",
+  "dossier invisible pour l'agent : {a}": "folder not visible to the agent: {a}"
 }

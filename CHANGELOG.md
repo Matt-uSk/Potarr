@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.0
+- Assistant de l'agent, étape « Fichiers » : la vérification se lance toute seule et se répète, la page passe au vert dès que le docker-compose est corrigé
+- Quand un dossier n'est pas visible, l'agent dit pourquoi (ligne manquante, dossier vide, mauvais dossier, bon fichier sous un autre chemin, droits) au lieu d'afficher un nom de film
+- Une commande à copier et son résultat à coller : l'agent écrit les lignes exactes à mettre dans son docker-compose.yml, et remplit la correspondance de chemins de qBittorrent si besoin
+- Même contrôle dans Réglages → Partage, et alerte sur l'accueil si un dossier disparaît après l'installation
+
 ## v0.8.1
 - Les boutons Retour et Suivant du navigateur (et le geste du trackpad) marchent partout, sur le serveur comme sur l'agent ; revenir au catalogue retrouve l'endroit où tu étais
 - Chaque fiche a sa propre adresse : elle survit au rechargement et peut s'envoyer à un pote

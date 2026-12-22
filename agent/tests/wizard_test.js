@@ -39,10 +39,8 @@ let n = 0; const ok = (c, l) => { if (!c) { console.log("ÉCHEC :", l, "|", $("#
   ok($("#res").textContent.includes("4.6.3"), "qBittorrent reconnu");
   ok($("#warn").textContent.includes("supprimer"), "avertissement sur la règle de suppression affiché");
   $("#next").click(); await tick();
-  $("#next").click(); await tick();
-  ok($("#e").textContent.includes("vérification"), "vérification des fichiers obligatoire");
-  $("#test").click(); await tick(1000);
-  ok(w.document.querySelectorAll("#res p.ok").length === 2 && !$("#res").textContent.includes("films-perso"), "2 dossiers vérifiés, le dossier décoché ignoré");
+  await tick(1200);
+  ok(w.document.querySelectorAll("#paths .path.ok").length === 2 && !$("#paths").textContent.includes("films-perso"), "2 dossiers vérifiés, le dossier décoché ignoré");
   $("#next").click(); await tick();
   type("#url", "http://127.0.0.1:7676/"); type("#inv", INVITE.toLowerCase()); $("#test").click(); await tick(800);
   ok($("#res").className.includes("ok"), "serveur et code acceptés (code tapé en minuscules, / final)");

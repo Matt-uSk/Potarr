@@ -34,7 +34,7 @@ async def main():
         if await g.evaluate("fetch('/api/person/3').then(r => r.ok)"):
             await g.goto(BASE + "/#title/movie/tmdb/1003"); await g.wait_for_selector("[data-person]"); t1 = await head(); await g.click('[data-person="3"]'); await g.wait_for_selector(".who h1"); who = await head()
             await g.click("#pgrid .tile >> nth=0"); await g.wait_for_selector(".detail h1"); await back(); ok(await head() == who, "acteur → film → Retour : l'acteur"); await g.click("#back"); await g.wait_for_timeout(700); ok(await head() == t1, "« ← » de l'acteur : la fiche d'où l'on vient")
-        await g.click("#logout"); await g.wait_for_selector("#go"); await g.go_back(); await g.wait_for_timeout(500); ok(await g.is_visible("#go"), "Retour après déconnexion : toujours l'écran de connexion")
+        await g.click('#nav [data-view="activity"]'); await g.wait_for_timeout(400); await g.click("#logout"); await g.wait_for_selector("#go"); await g.go_back(); await g.wait_for_timeout(500); ok(await g.is_visible("#go"), "Retour après déconnexion : toujours l'écran de connexion")
         if AGENT:
             await login(AGENT, "bobby", "motdepasse-bob"); await g.click('#nav [data-view="settings"]'); await g.wait_for_timeout(500); await g.click('[data-tabgo="adding"]'); await g.click('#nav [data-view="history"]'); await g.wait_for_timeout(400)
             await back(); ok(await at() == "#settings/adding", "agent, Retour : Réglages, sur l'onglet quitté"); await back(); ok(await g.is_visible("#sync"), "agent, encore Retour : tableau de bord"); await fwd(); ok(await at() == "#settings/adding", "agent, Suivant")

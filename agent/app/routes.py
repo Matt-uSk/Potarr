@@ -8,7 +8,7 @@ from functools import wraps
 from flask import Blueprint, current_app, jsonify, request, send_from_directory, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import arr, ratelimit, totp, updates
+from . import arr, paths, ratelimit, totp, updates
 from .config import Settings
 from .qbit import SHARE_ACTION_DELETE_FILES, Qbit, QbitError
 from .seerr import Seerr, SeerrError
@@ -123,36 +123,49 @@ def setup_qbit():
     return jsonify(ok=True, version=app_v, webapi=api_v, warning=warn)
 
 
+def _roots(cfg):
+    return [(n, r.rstrip("/")) for n in ("radarr", "sonarr") if (cfg.get(n) or {}).get("enabled")
+            for r in cfg[n].get("root_folders") or []]
+
+
+def _paths_report(cfg):
+    results = paths.check(cfg)
+    return jsonify(ok=all(r["state"] != "error" for r in results), results=results, command=paths.COMMAND)
+
+
+def _paths_solve(cfg, text):
+    res = paths.solve(str(text or "")[:200000], _roots(cfg))
+    if not res["ok"]:
+        res["host_lines"] = paths.host_lines(_roots(cfg))
+    return jsonify(res)
+
+
 @bp.post("/api/setup/paths")
 @locked_after_setup
 def setup_paths():
-    """Read one real file per selected root, as the agent sees it."""
+    """Can the agent read real files of each selected root, and if not, why?"""
+    return _paths_report(request.get_json(silent=True) or {})
+
+
+@bp.post("/api/setup/paths/solve")
+@locked_after_setup
+def setup_paths_solve():
     data = request.get_json(silent=True) or {}
-    results = []
-    for service in ("radarr", "sonarr"):
-        svc = data.get(service) or {}
-        if not svc.get("enabled"):
-            continue
-        roots = [r.rstrip("/") for r in svc.get("root_folders") or []]
-        try:
-            c = arr.ArrClient(svc.get("url"), svc.get("api_key"), timeout=30)
-            sample = arr.first_file_per_root(service, c, roots)
-        except arr.ArrError as exc:
-            results.append({"root": service, "state": "error", "detail": str(exc)})
-            continue
-        for root in roots:
-            path = sample.get(root)
-            if not path:
-                results.append({"root": root, "state": "empty", "detail": "aucun fichier connu dans ce dossier"})
-                continue
-            try:
-                with open(path, "rb") as fh:
-                    fh.read(4096)
-                results.append({"root": root, "state": "ok", "detail": path})
-            except OSError:
-                results.append({"root": root, "state": "missing",
-                                "detail": f"{path} illisible ici — monte le volume au même chemin que dans {service.title()}"})
-    return jsonify(ok=all(r["state"] in ("ok", "empty") for r in results), results=results)
+    return _paths_solve(data, data.get("text"))
+
+
+@bp.get("/api/paths")
+@login_required
+def paths_report():
+    res = _paths_report(current_app.settings.get())
+    current_app.agent.status["paths"] = [r for r in res.get_json()["results"] if r["state"] == "error" and r["code"] != "arr"]
+    return res
+
+
+@bp.post("/api/paths/solve")
+@login_required
+def paths_solve():
+    return _paths_solve(current_app.settings.get(), (request.get_json(silent=True) or {}).get("text"))
 
 
 @bp.post("/api/setup/server")
@@ -370,6 +383,7 @@ def status():
         services=st["services"], service_errors=st["service_errors"], last_sync=st["last_sync"], sync_error=st["sync_error"],
         counts=st["counts"], prepare=st["prepare"], seeding=st["seeding"], index=st["index"],
         hashing=c["hashing"], agent_url=c.get("agent_url") or "", recent=a.history.page(size=8)["items"], errors=list(st["errors"]),
+        paths=st["paths"],
     )
 
 

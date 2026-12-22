@@ -15,7 +15,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit
 
-from . import arr, seerr, torrents
+from . import arr, paths, seerr, torrents
 from .config import HISTORY, PENDING_DIR, QINDEX
 from .history import History
 from .qindex import QbitIndex
@@ -67,7 +67,7 @@ class Agent:
             "prepare": {"queue": 0, "current": None, "done": 0, "size": 0, "rate": 0, "exported": 0, "hashed": 0,
                         "packs": 0, "reasons": {}, "priority": 0},
             "index": {"torrents": 0, "built_at": 0, "files": 0, "error": None},
-            "errors": collections.deque(maxlen=20), "seeding": 0,
+            "errors": collections.deque(maxlen=20), "seeding": 0, "paths": [],
         }
 
     # ------------------------------------------------------------ clients
@@ -127,6 +127,7 @@ class Agent:
     # --------------------------------------------------------------- sync
     def _sync_loop(self):
         while True:
+            self.check_paths()
             try:
                 self.sync()
             except Exception as exc:  # noqa: BLE001 — la boucle ne doit jamais mourir
@@ -135,6 +136,19 @@ class Agent:
             minutes = max(5, int(self.cfg().get("sync_minutes") or 30))
             self.sync_now.wait(minutes * 60)
             self.sync_now.clear()
+
+    def check_paths(self):
+        """Un dossier qui n'est plus visible (disque débranché, volume oublié) se signale tout seul."""
+        try:
+            bad = [r for r in paths.check(self.cfg()) if r["state"] == "error" and r["code"] != "arr"]
+        except Exception as exc:  # noqa: BLE001 — un contrôle ne doit pas empêcher la synchro
+            self.error(f"accès aux fichiers : {exc}")
+            return
+        known = {r["root"] for r in self.status["paths"]}
+        for r in bad:
+            if r["root"] not in known:
+                self.error(f"dossier invisible pour l'agent : {r['root']}")
+        self.status["paths"] = bad
 
     def sync(self):
         c = self.cfg()
@@ -612,7 +626,7 @@ class Agent:
                 self.error(f"heartbeat : {exc}")
             time.sleep(60)
 
-    version = "0.8.1"
+    version = "0.9.0"
 
 
 def _complete(t):

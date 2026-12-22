@@ -86,8 +86,6 @@ certificat HTTPS du serveur refusé
 serveur potarr injoignable
 cette adresse ne répond pas comme un serveur potarr
 cette adresse ne répond pas comme un serveur potarr (HTTP {a})
-aucun fichier connu dans ce dossier
-{a} illisible ici — monte le volume au même chemin que dans {b}
 {a} : choisis au moins un dossier à partager
 absent de qBittorrent
 torrent d'origine retiré de qBittorrent
@@ -154,3 +152,5 @@ aucun échange depuis {a} j
 fichiers introuvables pour qBittorrent
 interrompu par un arrêt de l'agent
 Personne inconnue
+accès aux fichiers : {a}
+dossier invisible pour l'agent : {a}

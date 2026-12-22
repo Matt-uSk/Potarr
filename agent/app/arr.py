@@ -381,22 +381,21 @@ def episodes(client, roots):
     return out
 
 
-def first_file_per_root(service, client, roots):
-    """One real file per selected root folder, to check the agent can read it."""
-    found = {}
+def sample_files(service, client, roots, per_root=5):
+    """A few real files per selected root folder, to check the agent can read them."""
+    found = {r: [] for r in roots}
+
+    def add(root, path):
+        if path and root in found and len(found[root]) < per_root:
+            found[root].append(path)
+
     if service == "radarr":
         for m in client.get("/movie"):
-            f = m.get("movieFile")
-            root = (m.get("rootFolderPath") or "").rstrip("/")
-            if f and root in roots and root not in found:
-                found[root] = f.get("path")
+            add((m.get("rootFolderPath") or "").rstrip("/"), (m.get("movieFile") or {}).get("path"))
     else:
         for s in client.get("/series"):
             root = (s.get("rootFolderPath") or "").rstrip("/")
-            if root in roots and root not in found and (s.get("statistics") or {}).get("episodeFileCount"):
-                files = client.get("/episodefile", seriesId=s["id"])
-                if files:
-                    found[root] = files[0].get("path")
-            if len(found) == len(roots):
-                break
+            if len(found.get(root, [None] * per_root)) < per_root and (s.get("statistics") or {}).get("episodeFileCount"):
+                for f in client.get("/episodefile", seriesId=s["id"])[:2]:
+                    add(root, f.get("path"))
     return found

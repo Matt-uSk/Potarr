@@ -34,7 +34,7 @@ Regarde dans ton `docker-compose` de Radarr la ligne qui monte tes médias, et r
 | `- /mnt/user/media:/media` | `- /mnt/user/media:/media:ro` |
 | `- /srv/films:/movies` et `- /srv/series:/tv` (Sonarr) | les deux lignes, avec `:ro` |
 
-Si tu te trompes, pas de panique : l'étape « Fichiers » de l'assistant vérifie sur un vrai fichier de chaque dossier et te dit ce qui coince.
+Si tu te trompes, pas de panique : l'étape « Fichiers » de l'assistant vérifie toute seule, dit ce qui cloche et te donne une commande à copier pour trouver les lignes exactes à mettre ici. Laisse la page ouverte pendant la correction, elle passe au vert d'elle-même.
 
 ---
 

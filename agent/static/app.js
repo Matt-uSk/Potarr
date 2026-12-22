@@ -90,6 +90,96 @@ async function copyText(text) {
 }
 const bindCopy = () => app.querySelectorAll("[data-copy]").forEach((b) => (b.onclick = async () => { b.textContent = (await copyText(b.dataset.copy)) ? t("Copié") : t("Sélectionne et copie"); }));
 
+/* ------------------------------------------------- accès aux fichiers (assistant et réglages) */
+function pathReason(r) {
+  const app = SERVICES[r.service], b = (x) => `<span class="mono">${esc(x)}</span>`;
+  const f = (key, vars = {}) => { // variables échappées après traduction
+    const names = Object.keys(vars), marks = Object.fromEntries(names.map((n, i) => [n, `\u0001${i}\u0001`]));
+    return esc(t(key, marks)).replace(/\u0001(\d+)\u0001/g, (_, i) => vars[names[+i]]);
+  };
+  switch (r.code) {
+    case "ok": return f(N_("L'agent voit bien les fichiers."));
+    case "no_files": return f(N_("{app} n'a encore rien dans ce dossier : rien à vérifier."), { app });
+    case "arr": return esc(tm(r.error));
+    case "windows": return f(N_("C'est un chemin Windows : l'agent ne peut pas l'ouvrir depuis Docker."));
+    case "denied": return f(N_("Le dossier est là, mais l'agent n'a pas le droit de le lire. C'est un problème de droits sur le disque, pas de chemin."));
+    case "no_mount": return f(N_("L'agent n'a aucun dossier {at} : il manque une ligne dans son docker-compose.yml."), { at: b(r.at) });
+    case "empty_mount": return f(N_("L'agent a bien un dossier {at}, mais il est vide : la partie gauche de la ligne n'est pas la bonne."), { at: b(r.at) });
+    case "wrong_folder": return f(N_("Dans {at}, l'agent voit {seen}, mais pas {missing} : ce n'est pas le bon dossier qui est branché."), { at: b(r.at), seen: r.seen.map(b).join(", "), missing: b(r.missing) });
+    case "other_files": return f(N_("Le dossier existe, mais les fichiers que {app} y range n'y sont pas : ce n'est sûrement pas le bon disque."), { app });
+    case "elsewhere": return f(N_("L'agent a trouvé tes fichiers, mais sous {mount}. Dans la ligne qui finit par {old}, remplace cette fin par {want}."), { mount: b(r.mount), old: b(`:${r.mount}:ro`), want: b(`:${r.want}:ro`) })
+      + (r.add ? " " + f(N_("Ajoute aussi {add} juste avant, à la fin de la partie gauche."), { add: b(r.add) }) : "");
+    default: return f(N_("L'agent ne voit pas ce dossier."));
+  }
+}
+const FIXABLE = ["no_mount", "empty_mount", "wrong_folder", "other_files", "elsewhere"];
+const codeBox = (text) => `<div class="keybox"><pre class="mono">${esc(text)}</pre><button class="sm" data-copy="${esc(text)}">${t("Copier")}</button></div>`;
+/* Vérifie en boucle tant que c'est rouge : corriger le compose suffit, la page passe au vert toute seule. */
+function pathsPanel(box, { check, solve, onState, onMappings }) {
+  box.innerHTML = `<div class="paths" aria-live="polite"><p class="muted small">${t("Vérification…")}</p></div>
+    <details class="fix" hidden><summary></summary>
+      <p class="small"><b>1.</b> ${t("Copie cette commande et lance-la en SSH sur la machine où tourne Radarr. Elle ne modifie rien, elle affiche seulement tes dossiers.")}</p><div class="cmd"></div>
+      <label class="small"><b>2.</b> ${t("Colle ici tout ce qu'elle a affiché")}<textarea rows="3" class="mono" spellcheck="false" placeholder="#potarr|/radarr|…"></textarea></label>
+      <div class="sol" aria-live="polite"></div>
+      <p class="small muted">${t("Pas de SSH ? Ouvre le docker-compose.yml de Radarr, copie la ligne de tes médias dans celui de l'agent et ajoute :ro à la fin.")}</p>
+    </details>`;
+  const q = (s) => box.querySelector(s), fix = q(".fix"), sol = q(".sol");
+  let wasBad = null, last = "";
+  const paint = (r) => {
+    const bad = r.results.some((x) => FIXABLE.includes(x.code));
+    const html = r.results.map((x) => `<div class="path ${x.state}"><b>${x.state === "ok" ? "✓" : x.state === "empty" ? "–" : "✗"}</b><div>
+        <div>${esc(SERVICES[x.service])}${x.root ? ` · <span class="mono">${esc(x.root)}</span>` : ""}</div><div class="small why">${pathReason(x)}</div></div></div>`).join("")
+      + (r.ok ? `<p class="ok">${t("Tout est bon.")}</p>` : `<p class="small muted">${t("Vérification automatique toutes les 5 secondes : laisse cette page ouverte pendant que tu corriges.")}</p>`);
+    if (html !== last) { q(".paths").innerHTML = last = html; }
+    if (!q(".cmd").innerHTML) { q(".cmd").innerHTML = codeBox(r.command); bindCopy(); }
+    if (bad !== wasBad) {
+      fix.hidden = !bad && r.results.some((x) => x.state === "error");
+      fix.open = bad; wasBad = bad;
+      fix.querySelector("summary").textContent = bad ? t("Trouver la bonne ligne pour moi") : t("Vérifier aussi que qBittorrent voit ces dossiers (facultatif)");
+      if (!bad && q("textarea").value) solveNow();
+    }
+    if (onState) onState(!!r.ok);
+  };
+  const loop = async () => {
+    if (!box.isConnected) return;
+    let ok = false;
+    if (!last || box.offsetParent !== null || !box.dataset.idle) {
+      try { const r = await check(); if (!box.isConnected) return; if (r.results) { paint(r); ok = r.ok; } } catch (_) { /* l'agent redémarre */ }
+    }
+    if (!ok) setTimeout(loop, 5000);
+  };
+  const restart = (lines) => `<p class="small"><b>3.</b> ${t("Dans le docker-compose.yml de l'agent, sous « volumes: », garde la ligne qui finit par :/config et remplace les autres par :")}</p>${codeBox(lines.map((l) => "      " + l).join("\n"))}
+      <p class="small"><b>4.</b> ${t("Enregistre, puis relance l'agent depuis son dossier :")}</p>${codeBox("sudo docker compose up -d")}
+      <p class="small muted">${t("Reste sur cette page sans la recharger : elle passera au vert toute seule.")}</p>`;
+  const solveNow = async () => {
+    const text = q("textarea").value;
+    if (!text.trim()) { sol.innerHTML = ""; return; }
+    const r = await solve(text).catch(() => null);
+    if (!r || !box.isConnected || text !== q("textarea").value) return;
+    let html = "";
+    if (r.ok) {
+      if (wasBad) html += restart(r.lines);
+      html += r.unknown.map((u) => `<p class="small warn">${esc(t("Aucun conteneur ne montre {root} : ce dossier-là reste à ajouter à la main.", { root: u.root }))}</p>`).join("");
+      if (r.qbit_unseen.length) html += `<p class="small warn">${esc(t("qBittorrent ne voit pas {root} : il ne pourra pas envoyer ces fichiers à tes potes. Ajoute-lui aussi, sans :ro à la fin :", { root: r.qbit_unseen.join(", ") }))}</p>${codeBox(r.lines.map((l) => l.replace(/:ro("?)$/, "$1")).join("\n"))}`;
+      else if (r.mappings.length) html += `<p class="small ok">${t("qBittorrent voit tes fichiers sous un autre chemin : j'ai rempli la correspondance plus bas.")}</p>`;
+      else if (r.qbit_found) html += `<p class="small ok">${t("qBittorrent voit bien ces dossiers, au même chemin.")}</p>`;
+      else html += `<p class="small muted">${t("qBittorrent n'est pas dans ce résultat : il tourne ailleurs ou hors de Docker. Vérifie qu'il voit tes films et séries.")}</p>`;
+      if (r.mappings.length && onMappings) onMappings(r.mappings);
+    } else if (r.code === "conflict") html = `<p class="small err">${esc(t("Radarr et Sonarr utilisent tous les deux {at}, mais pour deux dossiers différents ({a} et {b}). L'agent ne peut pas avoir les deux : change ce chemin dans l'un des deux.", { at: r.at, a: r.a, b: r.b }))}</p>`;
+    else if (r.code === "no_container") html = (r.unknown || []).some((u) => u.container)
+      ? `<p class="small err">${t("Radarr ou Sonarr est bien là, mais aucun de ses volumes ne correspond aux dossiers partagés.")}</p>`
+      : `<p class="small err">${t("Ni Radarr ni Sonarr dans ce résultat : lance la commande sur la machine où ils tournent.")}</p>`;
+    else html = `<p class="small err">${t("Je ne reconnais pas ce texte. Copie tout ce que la commande a affiché, de #potarr jusqu'à #fin. Si elle n'a rien affiché, Radarr ne tourne pas dans Docker sur cette machine.")}</p>`;
+    if (!r.ok && r.code !== "conflict" && (r.host_lines || []).length) html += `<p class="small">${t("S'il est installé sans Docker, sur la même machine que l'agent, voici les lignes à utiliser :")}</p>${restart(r.host_lines)}`;
+    sol.innerHTML = html; bindCopy();
+  };
+  q("textarea").oninput = solveNow;
+  loop();
+}
+const otherMappings = (list) => list.length > 1 ? `<p class="small muted mono">${list.slice(1).map((m) => esc(`${m.from} → ${m.to}`)).join("<br>")}</p>` : "";
+const readMappings = (list) => { const f = $("#mf").value.trim(), to = $("#mt").value.trim(); return f && to ? [{ from: f, to }, ...list.slice(1)] : []; };
+const showMappings = (list) => { $("#mf").value = list[0].from; $("#mt").value = list[0].to; $("#mrest").innerHTML = otherMappings(list); };
+
 /* ------------------------------------------------------------------ boot */
 async function boot() {
   const st = await api("/api/state");
@@ -251,23 +341,25 @@ function wizard() {
     },
     {
       html: () => `<h1>${t("Accès aux fichiers")}</h1>
-        <p class="muted">${t("L'agent doit lire tes fichiers au même chemin que Radarr et Sonarr. On vérifie sur un vrai fichier de chaque dossier.")}</p>
-        <button id="test">${t("Vérifier l'accès aux fichiers")}</button><div id="res" class="small" style="margin-top:.75rem"></div>
-        <details ${S.mappings.length ? "open" : ""}><summary>${t("qBittorrent voit mes fichiers sous un autre chemin")}</summary>
+        <p class="muted">${t("L'agent vérifie tout seul qu'il voit les dossiers de Radarr et Sonarr. S'il y a un souci, il te dit quoi corriger.")}</p>
+        <div id="paths"></div>
+        <details id="mapbox" ${S.mappings.length ? "open" : ""}><summary>${t("qBittorrent voit mes fichiers sous un autre chemin")}</summary>
           <p class="small muted">${t("Inutile si qBittorrent, Radarr et Sonarr montent tous le même dossier au même endroit (le cas classique). Sinon : chemin vu par l'agent → chemin vu par qBittorrent.")}</p>
           <div class="grid2"><label>${t("Chemin côté agent")}<input id="mf" placeholder="/data" value="${esc((S.mappings[0] || {}).from || "")}"></label>
-          <label>${t("Chemin côté qBittorrent")}<input id="mt" placeholder="/downloads" value="${esc((S.mappings[0] || {}).to || "")}"></label></div>
+          <label>${t("Chemin côté qBittorrent")}<input id="mt" placeholder="/downloads" value="${esc((S.mappings[0] || {}).to || "")}"></label></div><div id="mrest">${otherMappings(S.mappings)}</div>
         </details>`,
       bind: () => {
-        $("#test").onclick = async () => {
-          $("#res").innerHTML = `<span class="muted">${t("Vérification…")}</span>`;
-          const r = await api("/api/setup/paths", { method: "POST", body: { radarr: S.radarr, sonarr: S.sonarr } });
-          S.pathsOk = !!r.ok;
-          $("#res").innerHTML = (r.results || []).map((x) => `<p class="${x.state === "ok" ? "ok" : x.state === "empty" ? "warn" : "err"}">${esc(x.root)} — ${esc(tm(x.detail))}</p>`).join("") || `<p class="muted">${t("Rien à vérifier.")}</p>`;
-        };
+        const body = () => ({ radarr: S.radarr, sonarr: S.sonarr });
+        S.pathsOk = false;
+        pathsPanel($("#paths"), {
+          check: () => api("/api/setup/paths", { method: "POST", body: body() }),
+          solve: (text) => api("/api/setup/paths/solve", { method: "POST", body: { ...body(), text } }),
+          onState: (ok) => { S.pathsOk = ok; if (ok) $("#e").textContent = ""; },
+          onMappings: (list) => { S.mappings = list; showMappings(list); $("#mapbox").open = true; },
+        });
       },
-      collect: () => { const f = $("#mf").value.trim(), to = $("#mt").value.trim(); S.mappings = f && to ? [{ from: f, to }] : []; },
-      check: () => { if (!S.pathsOk) return t("Lance la vérification et corrige les dossiers en rouge"); },
+      collect: () => { S.mappings = readMappings(S.mappings); },
+      check: () => { if (!S.pathsOk) return t("Corrige d'abord les dossiers en rouge"); },
     },
     {
       html: () => `<h1>${t("Serveur potarr")}</h1>
@@ -454,6 +546,9 @@ views.home = async () => {
       <div class="row tight">${svc("radarr", "Radarr")} ${svc("sonarr", "Sonarr")} ${svc("qbittorrent", "qBittorrent")}<button class="sm ghost" id="recheck">${t("Retester")}</button></div>
       ${Object.entries(s.service_errors || {}).map(([k, m]) => `<p class="err" style="margin:.6rem 0 0">${esc(SERVICES[k])} : ${esc(tm(m))} · <a href="#settings/connections" data-goto="settings/connections">${t("Modifier la connexion")}</a></p>`).join("")}
     </section>
+    ${(s.paths || []).length ? `<section class="card"><h2 class="err" style="margin-top:0">${t("L'agent ne voit plus certains dossiers")}</h2>
+      ${s.paths.map((x) => `<p class="small"><span class="mono">${esc(x.root)}</span><br>${pathReason(x)}</p>`).join("")}
+      <a href="#settings/sharing" data-goto="settings/sharing">${t("Voir comment corriger")}</a></section>` : ""}
     <section class="card">
       <div class="row between tight"><h2 style="margin:0">${t("Ce que je partage")}</h2><button class="sm" id="sync">${t("Synchroniser maintenant")}</button></div>
       <div class="stats" style="margin-top:.75rem">
@@ -550,7 +645,8 @@ function bindConnections(status, s) {
 views.settings = async () => {
   const ok = live(), [{ settings: s }, status, sec] = await Promise.all([api("/api/settings"), api("/api/status"), api("/api/account/2fa")]);
   if (!ok()) return;
-  const m = (s.paths.mappings || [])[0] || {};
+  let maps = s.paths.mappings || [];
+  const m = maps[0] || {};
   app.innerHTML = `<h1>${t("Réglages")}</h1>
     ${tabBar([["connections", t("Connexions")], ["sharing", t("Partage")], ["adding", t("Ajouts")], ["general", t("Général")], ["security", t("Sécurité")], ["info", t("Informations")]])}
     <section class="card" data-tab="general"><h2>${t("Interface")}</h2>
@@ -577,9 +673,10 @@ views.settings = async () => {
       <p class="small muted">${t("Sur les fiches du serveur, pour les titres que tu as déjà. Laisse vide si l'adresse des connexions s'ouvre aussi dans ton navigateur ; remplis si c'est un nom de conteneur ou localhost, ou pour passer par ton adresse publique.")}</p>
       <div class="grid2"><label>${t("Adresse de {app}", { app: "Radarr" })}<input id="lradarr" placeholder="${esc(s.radarr.url)}" value="${esc(s.links.radarr)}"></label>
       <label>${t("Adresse de {app}", { app: "Sonarr" })}<input id="lsonarr" placeholder="${esc(s.sonarr.url)}" value="${esc(s.links.sonarr)}"></label></div></section>
+    <section class="card" data-tab="sharing"><h2>${t("Accès aux fichiers")}</h2><div id="paths" data-idle="1"></div></section>
     <section class="card" data-tab="sharing"><h2>${t("Chemins")}</h2>
       <p class="small muted">${t("Seulement si qBittorrent voit tes fichiers sous un autre chemin que l'agent.")}</p>
-      <div class="grid2"><label>${t("Chemin côté agent")}<input id="mf" value="${esc(m.from || "")}"></label><label>${t("Chemin côté qBittorrent")}<input id="mt" value="${esc(m.to || "")}"></label></div></section>
+      <div class="grid2"><label>${t("Chemin côté agent")}<input id="mf" value="${esc(m.from || "")}"></label><label>${t("Chemin côté qBittorrent")}<input id="mt" value="${esc(m.to || "")}"></label></div><div id="mrest">${otherMappings(maps)}</div></section>
     ${totpCard(sec.totp, sec.recovery_left, t("Elle protège cet agent ; le site du serveur a la sienne, à part."))}
     ${infoCard([[t("Version de l'agent"), $("#ver").textContent.slice(1), "agent"]])}
     <div id="savebar"><p class="err" id="e"></p><div class="row"><button class="primary" id="save">${t("Enregistrer")}</button><span id="ok" class="small ok"></span></div></div>`;
@@ -587,6 +684,11 @@ views.settings = async () => {
   bindTabs("settings", (id) => { $("#savebar").hidden = ["connections", "security", "info"].includes(id); });
   $("#lang").onchange = async (e) => { await setLang(e.target.value); show("settings/general"); };
   bindConnections(status, s);
+  pathsPanel($("#paths"), {
+    check: () => api("/api/paths"),
+    solve: (text) => api("/api/paths/solve", { method: "POST", body: { text } }),
+    onMappings: (list) => { maps = list; showMappings(list); },
+  });
   bindTotp(sec.totp, () => show("settings/security"));
   viaState(!!(s.seerr.url && s.seerr.api_key));
   bindCopy();
@@ -603,12 +705,11 @@ views.settings = async () => {
   $("#arr-opts").innerHTML = block("radarr", "Radarr") + block("sonarr", "Sonarr") || `<p class="small muted">${t("Ni Radarr ni Sonarr configuré.")}</p>`;
   const val = (id) => ($(id) ? $(id).value : "");
   $("#save").onclick = async () => {
-    const f = $("#mf").value.trim(), to = $("#mt").value.trim();
     $("#e").textContent = ""; $("#ok").textContent = "";
     try {
       await api("/api/settings", { method: "POST", body: {
         seeding: { idle_days: +$("#idle").value }, hashing: { enabled: $("#hon").checked, max_mbps: +$("#mbps").value },
-        sync_minutes: +$("#sync").value, paths: { mappings: f && to ? [{ from: f, to }] : [] },
+        sync_minutes: +$("#sync").value, paths: { mappings: readMappings(maps) },
         adding: { radarr_profile: +val("#radarr-p") || 0, radarr_root: val("#radarr-r"), sonarr_profile: +val("#sonarr-p") || 0, sonarr_root: val("#sonarr-r"), via_seerr: $("#via").checked },
         agent_url: $("#aurl").value.trim(),
         links: { radarr: $("#lradarr").value.trim(), sonarr: $("#lsonarr").value.trim() },
