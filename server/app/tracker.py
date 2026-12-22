@@ -184,9 +184,9 @@ def announce(passkey=None):
     banned = {r["id"] for r in conn.execute("SELECT id FROM users WHERE banned=1")}
     peers, seeders, leechers = swarms.peers(ih, peer_id, numwant, banned)
 
-    # Un téléchargeur sans source : on réveille les agents qui ont le fichier.
+    # Un téléchargeur sans source joignable : on réveille les agents qui ont le fichier.
     # Couvre les grabs RSS automatiques et les seeds retirés entre-temps.
-    if left > 0 and seeders == 0 and event != "stopped":
+    if left > 0 and event != "stopped" and not (swarms.seeding_users(ih) & core.online_ids(conn)):
         core.request_seed(conn, swarms, torrent["id"], ih, user["id"])
 
     peers = _localize(peers, request.remote_addr, current_app.wan_ip())

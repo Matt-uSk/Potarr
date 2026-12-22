@@ -139,7 +139,7 @@ def api():
                    MAX(i.tvdb_id) AS tvdb_id, MAX(i.imdb_id) AS imdb_id, MAX(i.season) AS season,
                    MAX(i.episodes) AS episodes, MAX(i.resolution) AS resolution,
                    MAX(i.languages) AS languages, MIN(i.added_at) AS added_at,
-                   COUNT(DISTINCT i.user_id) AS holders
+                   GROUP_CONCAT(DISTINCT i.user_id) AS holders
             FROM items i JOIN users u ON u.id=i.user_id JOIN torrents t ON t.id=i.torrent_id
             WHERE {' AND '.join(where)}
             GROUP BY t.id ORDER BY MIN(i.added_at) DESC LIMIT :limit OFFSET :offset""",
@@ -188,9 +188,12 @@ def _rss(rows, user=None):
     swarms = current_app.swarms
     public = (db.setting(db.get(), "public_url") or request.host_url).rstrip("/")
     out = []
+    online = core.online_ids(db.get()) - {user["id"]} if rows else set()
     for r in rows:
-        live_seeders, leechers = swarms.counts(r["info_hash"])
-        seeders = max(live_seeders, r["holders"])
+        # Seulement les membres joignables : avec 0 source, Radarr/Sonarr prennent une autre release
+        # au lieu de rester bloqués à 0 % sur un agent éteint.
+        _, leechers = swarms.counts(r["info_hash"])
+        seeders = len(online & ({int(x) for x in r["holders"].split(",")} | swarms.seeding_users(r["info_hash"])))
         link = f"{public}/torznab/download/{r['info_hash']}?apikey={quote(user['torznab_key'])}"
         attrs = [("category", c) for c in _category(r["kind"], r["resolution"])]
         attrs += [("seeders", seeders), ("peers", seeders + leechers), ("leechers", leechers),

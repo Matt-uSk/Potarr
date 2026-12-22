@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.3.10
+- Une release dont l'agent est éteint, ou dont le qBittorrent est en panne, est annoncée avec 0 source : Radarr et Sonarr en prennent une autre au lieu de rester bloqués à 0 %
+- Fiches : les releases indisponibles sont marquées « hors ligne », avec la dernière fois où l'agent a été vu
+- Si une source s'éteint pendant un téléchargement, les autres potes qui ont la même release sont sollicités sans attendre
+- Un agent est affiché hors ligne après 5 minutes de silence au lieu de 15
+
 ## v0.3.9
 - Fiches : bouton « Ouvrir dans Radarr » ou « Ouvrir dans Sonarr » pour les titres que tu as déjà
 - Agent : adresse à utiliser pour ces boutons, dans Réglages → Général (facultatif)

@@ -574,7 +574,7 @@ class Agent:
                 self.error(f"heartbeat : {exc}")
             time.sleep(60)
 
-    version = "0.3.9"
+    version = "0.3.10"
 
 
 def _complete(t):

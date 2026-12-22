@@ -91,7 +91,7 @@ mkdir config && docker compose up -d
 # → http://<ton-ip>:7677, l'assistant te guide
 ```
 
-Sur Synology, crée d'abord le dossier `config` (Container Manager ne le fait pas). Ajoute ensuite l'URL et la clé Torznab affichées à la fin de l'assistant dans Radarr et Sonarr (Réglages → Indexeurs → + → Torznab).
+Sur Synology, crée d'abord le dossier `config` (Container Manager ne le fait pas). Ajoute ensuite l'URL et la clé Torznab affichées à la fin de l'assistant dans Radarr et Sonarr (Réglages → Indexeurs → + → Torznab). Laisse **Minimum Seeders à 1** (valeur par défaut) : une release dont tous les détenteurs sont hors ligne est annoncée avec 0 source, et Radarr et Sonarr en prennent une autre au lieu de rester bloqués.
 
 Guide complet : [agent/README.md](agent/README.md).
 

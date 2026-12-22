@@ -425,12 +425,13 @@ views.catalog = async () => {
   if (pending) poll = setTimeout(refreshPosters, 6000);
 };
 
+const offPill = (rels) => { const seen = Math.max(...rels.map((r) => r.seen_at || 0)); return `<span class="pill off">${t("hors ligne")}${seen ? " · " + t("vu {when}", { when: ago(seen) }) : ""}</span>`; };
 const relRow = (r, kind) => `
   <li><div style="flex:1;min-width:0">
       <div class="rel">${kind === "episode" ? `<b>${r.pack ? `Pack S${String(r.season).padStart(2, "0")}` : epLabel(r.season, r.episodes)}</b> · ` : ""}${esc(r.release_name)}</div>
       <div class="meta">${esc(r.quality || "")} · ${fmtSize(r.size)} · ${esc(r.languages.join(", ") || t("langue ?"))} · ${t("chez {who}", { who: esc(r.holders.join(", ")) })}</div>
     </div>
-    <div>${r.mine ? `<span class="pill">${t("tu l'as")}</span>` : r.ready ? `<span class="pill on">${t("prêt")}${r.seeders ? " · " + t("{n} en seed", { n: r.seeders }) : ""}</span>` : `<span class="pill wait">${t("en préparation")}</span>`}</div></li>`;
+    <div>${r.mine ? `<span class="pill">${t("tu l'as")}</span>` : !r.online ? offPill([r]) : r.ready ? `<span class="pill on">${t("prêt")}${r.seeders ? " · " + t("{n} en seed", { n: r.seeders }) : ""}</span>` : `<span class="pill wait">${t("en préparation")}</span>`}</div></li>`;
 const reqState = (r) => r.state === "done" ? `<span class="ok">${esc(tm(r.detail) || t("fait"))}</span>` : r.state === "failed" ? `<span class="err">${esc(tm(r.detail) || t("échec"))}</span>` : `<span class="muted">${t("envoyé à ton agent…")}</span>`;
 
 async function detail(it) {
@@ -460,6 +461,7 @@ async function detail(it) {
         <summary><span class="chev" aria-hidden="true"></span>
           <span class="sname">${n < 0 ? t("Saison inconnue") : n === 0 ? t("Spéciaux") : t("Saison {n}", { n })}</span>
           <span class="meta">${tn(eps.size, "{n} épisode", "{n} épisodes")} · ${t("{a}/{b} prêts", { a: ready, b: rels.length })} · ${t("chez {who}", { who: esc(who.join(", ")) })}</span>
+          ${!mine && !rels.some((r) => r.online && !r.mine) ? offPill(rels.filter((r) => !r.mine)) : ""}
           ${mine ? `<span class="pill">${t("tu l'as")}</span>` : d.can_request && n >= 0 ? `<button class="sm" data-season-req="${n}">${mineIn(n).size ? t("Compléter") : t("Ajouter à {app}", { app: target })}</button>` : ""}
         </summary>
         <ul class="list">${rels.map((r) => relRow(r, "episode")).join("")}</ul>
@@ -473,6 +475,7 @@ async function detail(it) {
   const mainButton = allMine ? `<span class="pill">${t("déjà chez toi")}</span>`
     : owned ? `<span class="pill">${t("déjà chez toi, en partie")}</span>${lackSeasons.length ? `<button class="primary" id="req-all">${tn(lacking, "Chercher l'épisode manquant", "Chercher les {n} épisodes manquants")}</button>` : ""}`
     : `<button class="primary" id="req-all">${series ? t("Ajouter toute la série à {app}", { app: target }) : t("Ajouter à {app}", { app: target })}</button>`;
+  const offline = !allMine && d.releases.length && !d.releases.some((r) => r.online && !r.mine);
   const ext = (url, label, id = "") => `<a class="linkbtn" ${id} href="${esc(url)}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`;
   const path = `${series ? "tv" : "movie"}/${d.tmdb_id}`;
   const links = [
@@ -493,6 +496,7 @@ async function detail(it) {
           ${d.arr_url ? `<a class="linkbtn" id="open-arr" href="${esc(d.arr_url)}" target="_blank" rel="noopener noreferrer">${t("Ouvrir dans {app}", { app: target })} ↗</a>` : ""}
           <span class="small" id="req-msg">${d.requests.length ? reqState(d.requests[0]) : ""}</span>
         </div>
+        ${offline ? `<p class="small muted">${t("Personne en ligne n'a ce titre pour l'instant : {app} prendra une release ailleurs s'il en trouve une.", { app: target })}</p>` : ""}
         <div class="row tight links" style="margin-bottom:1rem">${links}</div>
         <section class="card">
           <h2>${series ? t("Saisons disponibles") : t("Releases disponibles")}</h2>
@@ -538,7 +542,7 @@ views.account = async () => {
     if (v === undefined) return "";
     return `<li><span>${label}</span><span class="pill ${v ? "on" : "off"}">${v ? t("joignable") : t("injoignable")}</span></li>`;
   };
-  const fresh = a.agent.seen_at && Date.now() / 1000 - a.agent.seen_at < 900;
+  const fresh = a.agent.online;
   app.innerHTML = `
     <h1>${esc(a.username)}</h1>
     ${tabBar([["arr", "Radarr / Sonarr"], ["agent", t("Mon agent")], ["prefs", t("Préférences")], ["password", t("Mot de passe")], ["info", t("Informations")]])}

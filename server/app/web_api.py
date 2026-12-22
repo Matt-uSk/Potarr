@@ -9,7 +9,7 @@ from urllib.parse import quote
 from flask import Blueprint, current_app, jsonify, request, send_from_directory, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import db, ratelimit, security, tmdb, updates
+from . import core, db, ratelimit, security, tmdb, updates
 
 bp = Blueprint("web", __name__)
 
@@ -221,14 +221,14 @@ def title():
     rows = conn.execute(
         f"""SELECT i.title, i.year, i.release_name, i.size, i.quality, i.resolution, i.languages, i.season, i.episodes,
                    i.torrent_id, i.tvdb_id, i.tmdb_id, i.slug, t.info_hash, t.name AS tname, t.files AS tfiles, t.size AS tsize,
-                   u.username, i.user_id
+                   u.username, u.agent_seen_at, i.user_id
             FROM items i JOIN users u ON u.id=i.user_id LEFT JOIN torrents t ON t.id=i.torrent_id
             WHERE u.banned=0 AND i.kind=? AND i.{col}=?
             ORDER BY i.season, i.episodes, i.resolution DESC""",
         (kind, val),
     ).fetchall()
     releases, my_episodes, arr_url = {}, {}, None
-    me = request.user
+    me, online = request.user, core.online_ids(conn)
     for r in rows:
         key = r["info_hash"] or f"pending:{r['user_id']}:{r['release_name']}|{r['size']}"
         eps = json.loads(r["episodes"] or "[]")
@@ -239,8 +239,8 @@ def title():
                 "resolution": r["resolution"], "languages": json.loads(r["languages"] or "[]"),
                 "season": r["season"], "episodes": [], "pack": False,
                 "ready": bool(r["info_hash"]), "holders": [],
-                "seeders": current_app.swarms.counts(r["info_hash"])[0] if r["info_hash"] else 0,
-                "mine": False,
+                "seeders": len(current_app.swarms.seeding_users(r["info_hash"]) & online) if r["info_hash"] else 0,
+                "mine": False, "online": False, "seen_at": None,
             }
         rel["episodes"] = sorted(set(rel["episodes"]) | set(eps))
         if r["info_hash"] and kind == "episode" and (len(rel["episodes"]) > 1 or (
@@ -248,6 +248,8 @@ def title():
             rel.update(pack=True, release_name=r["tname"], size=r["tsize"])
         if r["username"] not in rel["holders"]:
             rel["holders"].append(r["username"])
+        rel["online"] = rel["online"] or r["user_id"] in online
+        rel["seen_at"] = max(rel["seen_at"] or 0, r["agent_seen_at"] or 0) or None
         if r["user_id"] == request.user["id"]:
             rel["mine"] = True
             if kind == "movie" and me["radarr_url"] and r["tmdb_id"]:
@@ -365,7 +367,7 @@ def account():
     return jsonify(
         username=u["username"], is_admin=bool(u["is_admin"]),
         torznab={"url": f"{public}/torznab", "api_key": u["torznab_key"]},
-        agent={"name": u["agent_name"], "version": u["agent_version"], "seen_at": u["agent_seen_at"],
+        agent={"name": u["agent_name"], "version": u["agent_version"], "seen_at": u["agent_seen_at"], "online": core.agent_online(u),
                "status": _status(u), "registered": bool(u["agent_token_hash"]),
                "url": u["agent_url"]},
         shared={"total": counts["total"] or 0, "ready": counts["ready"] or 0},
@@ -430,7 +432,7 @@ def admin_overview():
             "id": u["id"], "username": u["username"], "is_admin": bool(u["is_admin"]),
             "banned": bool(u["banned"]), "agent_name": u["agent_name"], "agent_version": u["agent_version"],
             "agent_seen_at": u["agent_seen_at"],
-            "online": bool(u["agent_seen_at"] and now - u["agent_seen_at"] < 900),
+            "online": core.agent_online(u),
             "services": st.get("services") or {}, "errors": st.get("errors") or [],
             "hashing": st.get("hashing") or {},
             "items": c["total"] or 0, "ready": c["ready"] or 0,

@@ -9,6 +9,7 @@ MAX_ITEMS_PER_PUSH = 50000
 JOB_SEEDERS = 3            # agents sollicités par demande
 AGENT_FRESH = 7 * 86400    # un agent muet depuis plus longtemps n'est plus sollicité
 JOB_DEDUP = 6 * 3600
+ONLINE = 300                # l'agent appelle toutes les 20 s ; au-delà, il est considéré hors ligne
 
 
 def group_key(release_name: str, size: int) -> str:
@@ -189,6 +190,27 @@ def attach_torrent(conn, user_id: int, local_id: str, info_raw: bytes, source_ha
     return {"status": "stored", "info_hash": summary["info_hash"]}
 
 
+def agent_online(row) -> bool:
+    return bool(row["agent_seen_at"] and time.time() - row["agent_seen_at"] < ONLINE)
+
+
+def can_seed(row) -> bool:
+    """Agent online, and its last report did not say qBittorrent was down."""
+    if not agent_online(row):
+        return False
+    try:
+        return json.loads(row["agent_status"] or "{}").get("services", {}).get("qbittorrent") is not False
+    except (ValueError, AttributeError):
+        return True
+
+
+def online_ids(conn) -> set:
+    """Members able to send a file right now. Anyone else must not count as a source: the
+    tracker keeps a machine that lost power listed for an hour, so it is not enough on its own."""
+    return {r["id"] for r in conn.execute(
+        "SELECT id, agent_seen_at, agent_status FROM users WHERE banned=0 AND agent_token_hash IS NOT NULL") if can_seed(r)}
+
+
 def holders(conn, torrent_id: int, exclude_user: int = None):
     now = int(time.time())
     rows = conn.execute(
@@ -207,9 +229,11 @@ def request_seed(conn, tracker, torrent_id: int, info_hash: str, requester_id: i
     """Ask up to JOB_SEEDERS holders to start seeding. Returns jobs created."""
     now = int(time.time())
     seeding = tracker.seeding_users(info_hash) if tracker else set()
+    online = online_ids(conn)
+    seeding &= online
     created = 0
     candidates = sorted(holders(conn, torrent_id, exclude_user=requester_id),
-                        key=lambda h: -(h["agent_seen_at"] or 0))
+                        key=lambda h: (h["id"] not in online, -(h["agent_seen_at"] or 0)))
     for h in candidates:
         if created >= JOB_SEEDERS:
             break

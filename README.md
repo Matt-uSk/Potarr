@@ -91,7 +91,7 @@ mkdir config && docker compose up -d
 # → http://<your-ip>:7677, the wizard guides you
 ```
 
-On Synology, create the `config` folder first (Container Manager doesn't). Then add the Torznab URL and key shown at the end of the wizard to Radarr and Sonarr (Settings → Indexers → + → Torznab).
+On Synology, create the `config` folder first (Container Manager doesn't). Then add the Torznab URL and key shown at the end of the wizard to Radarr and Sonarr (Settings → Indexers → + → Torznab). Keep **Minimum Seeders at 1** (the default): a release whose owners are all offline is announced with 0 seeders, so Radarr and Sonarr pick another one instead of getting stuck.
 
 Full guide: [agent/README.md](agent/README.md) (French).
 
