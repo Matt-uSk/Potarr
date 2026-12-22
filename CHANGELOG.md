@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.6.0
+- Fiches : bouton « Télécharger cette release », qui prend exactement la version d'un pote. L'agent ajoute le titre si besoin et fait télécharger la release par Radarr ou Sonarr, qui l'importe donc normalement
+- Si Radarr ou Sonarr ne la trouve pas dans ses indexeurs, l'agent la dépose dans qBittorrent, dans la catégorie qu'il surveille
+- Séries : seuls les épisodes de la release sont suivis
+- Correction : ajouter une seule saison d'une série absente de Sonarr pouvait ne rien chercher
+- Les agents doivent être en 0.6.0 pour ce bouton
+
 ## v0.5.0
 - Serveur : connexion par passkey (Touch ID, Face ID, Windows Hello, clé de sécurité, gestionnaire de mots de passe), à ajouter dans Mon compte → Sécurité
 - Une passkey remplace le mot de passe et le code à 6 chiffres ; le mot de passe reste valable en secours

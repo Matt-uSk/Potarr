@@ -243,13 +243,27 @@ def jobs():
 
     # Demandes d'ajout à Radarr/Sonarr faites depuis le site par ce membre.
     reqs = conn.execute(
-        "SELECT id, kind, tmdb_id, tvdb_id, seasons, title, year FROM requests "
+        "SELECT id, kind, tmdb_id, tvdb_id, seasons, title, year, info_hash FROM requests "
         "WHERE user_id=? AND state='queued' ORDER BY id LIMIT 20", (request.user["id"],)
     ).fetchall()
     if reqs:
         ids = [r["id"] for r in reqs]
         conn.execute(f"UPDATE requests SET state='taken', updated_at=? WHERE id IN ({','.join('?' * len(ids))})",
                      (now, *ids))
+    def chosen(r):
+        if not r["info_hash"]:
+            return None
+        # un pote peut n'avoir que l'un des deux identifiants
+        rel = next((x for x in (core.release_of(conn, r["info_hash"], r["kind"], col, r[col])
+                                for col in ("tmdb_id", "tvdb_id") if r[col]) if x), None)
+        if not rel:
+            return {"gone": True}
+        # On réveille tout de suite un pote qui l'a : le seed sera prêt quand qBittorrent le demandera.
+        core.request_seed(conn, current_app.swarms, rel["torrent_id"], r["info_hash"], request.user["id"])
+        raw = conn.execute("SELECT info_raw FROM torrents WHERE id=?", (rel["torrent_id"],)).fetchone()[0]
+        return {"info_hash": r["info_hash"], "name": rel["name"], "episodes": rel["episodes"],
+                "torrent": base64.b64encode(torrentmeta.build_torrent(raw, announce)).decode()}
+
     # Fichiers qu'un pote attend : à préparer avant le reste.
     prio = [r["local_id"] for r in conn.execute(
         "SELECT local_id FROM items WHERE user_id=? AND torrent_id IS NULL AND priority_at > ? "
@@ -261,6 +275,7 @@ def jobs():
     } for r in rows], requests=[{
         "id": r["id"], "kind": r["kind"], "tmdb_id": r["tmdb_id"], "tvdb_id": r["tvdb_id"],
         "seasons": json.loads(r["seasons"]) if r["seasons"] else None, "title": r["title"], "year": r["year"],
+        "release": chosen(r),
     } for r in reqs], priority=prio)
 
 

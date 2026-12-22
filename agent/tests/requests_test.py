@@ -52,10 +52,11 @@ ok(res and "saison 2 suivie" in res["detail"], f"série, saison 2 seule : {res a
 sc = calls(8989)
 add = next(c["POST /series"] for c in sc if "POST /series" in c)
 ok(add["addOptions"] == {"monitor": "none", "searchForMissingEpisodes": False}
-   and [s["seasonNumber"] for s in add["seasons"] if s["monitored"]] == [2], "ajoutée sans tout suivre, seule la saison 2 suivie")
+   and not any(s["monitored"] for s in add["seasons"])
+   and [s["seasonNumber"] for s in next(c[k] for c in sc for k in c if k.startswith("PUT /series/"))["seasons"] if s["monitored"]] == [2], "ajoutée sans tout suivre, seule la saison 2 suivie")
 mon = next(c["PUT /episode/monitor"] for c in sc if "PUT /episode/monitor" in c)
 ok(len(mon["episodeIds"]) == 2 and all(str(i)[-2] == "2" for i in mon["episodeIds"]), "épisodes de la saison 2 suivis")
-ok(any(c.get("POST /command") == {"name": "SeasonSearch", "seriesId": add["id"], "seasonNumber": 2} for c in sc), "recherche de la saison 2")
+ok(any(c.get("POST /command") == {"name": "SeasonSearch", "seriesId": next(int(k.split("/")[2]) for c in sc for k in c if k.startswith("PUT /series/")), "seasonNumber": 2} for c in sc), "recherche de la saison 2")
 bob.post(f"{SRV}/api/requests", json={"kind": "episode", "tvdb_id": 371980})
 res = wait_req(bob, "episode", 371980, "tvdb_id")
 sev = [c["POST /series"] for c in calls(8989) if "POST /series" in c][-1]

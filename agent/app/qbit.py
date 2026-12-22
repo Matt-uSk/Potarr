@@ -123,6 +123,13 @@ class Qbit:
         if r.text.strip() == "Fails.":
             raise QbitError("qBittorrent a refusé le torrent")
 
+    def add_download(self, torrent_bytes, category):
+        """An ordinary download, as Radarr or Sonarr would add it: qBittorrent's own folder and limits."""
+        r = self._req("POST", "/torrents/add", data={"category": category},
+                      files={"torrents": ("potarr.torrent", torrent_bytes, "application/x-bittorrent")})
+        if r.text.strip() == "Fails.":
+            raise QbitError("qBittorrent a refusé le torrent")
+
     def wait_for(self, info_hash, timeout=30):
         end = time.time() + timeout
         while time.time() < end:

@@ -520,12 +520,14 @@ views.catalog = async () => {
 };
 
 const offPill = (rels) => { const seen = Math.max(...rels.map((r) => r.seen_at || 0)); return `<span class="pill off">${t("hors ligne")}${seen ? " · " + t("vu {when}", { when: ago(seen) }) : ""}</span>`; };
-const relRow = (r, kind) => `
-  <li><div style="flex:1;min-width:0">
+const grabBtn = (r, d) => !d.can_grab || r.mine ? "" : `<button class="sm" data-grab="${esc(r.info_hash || "")}" ${r.online && r.ready ? "" : "disabled"}>${t("Télécharger cette release")}</button>`;
+const relRow = (r, d) => { const kind = d.kind; return `
+  <li><div style="flex:1;min-width:14rem">
       <div class="rel">${kind === "episode" ? `<b>${r.pack ? `Pack S${String(r.season).padStart(2, "0")}` : epLabel(r.season, r.episodes)}</b> · ` : ""}${esc(r.release_name)}</div>
       <div class="meta">${esc(r.quality || "")} · ${fmtSize(r.size)} · ${esc(r.languages.join(", ") || t("langue ?"))} · ${t("chez {who}", { who: esc(r.holders.join(", ")) })}</div>
+      <div class="small" data-grab-msg="${esc(r.info_hash || "")}"></div>
     </div>
-    <div>${r.mine ? `<span class="pill">${t("tu l'as")}</span>` : !r.online ? offPill([r]) : r.ready ? `<span class="pill on">${t("prêt")}${r.seeders ? " · " + t("{n} en seed", { n: r.seeders }) : ""}</span>` : `<span class="pill wait">${t("en préparation")}</span>`}</div></li>`;
+    <div class="row tight">${r.mine ? `<span class="pill">${t("tu l'as")}</span>` : !r.online ? offPill([r]) : r.ready ? `<span class="pill on">${t("prêt")}${r.seeders ? " · " + t("{n} en seed", { n: r.seeders }) : ""}</span>` : `<span class="pill wait">${t("en préparation")}</span>`}${grabBtn(r, d)}</div></li>`; };
 const reqState = (r) => r.state === "done" ? `<span class="ok">${esc(tm(r.detail) || t("fait"))}</span>` : r.state === "failed" ? `<span class="err">${esc(tm(r.detail) || t("échec"))}</span>` : `<span class="muted">${t("envoyé à ton agent…")}</span>`;
 
 async function detail(it) {
@@ -558,11 +560,11 @@ async function detail(it) {
           ${!mine && !rels.some((r) => r.online && !r.mine) ? offPill(rels.filter((r) => !r.mine)) : ""}
           ${mine ? `<span class="pill">${t("tu l'as")}</span>` : d.can_request && n >= 0 ? `<button class="sm" data-season-req="${n}">${mineIn(n).size ? t("Compléter") : t("Ajouter à {app}", { app: target })}</button>` : ""}
         </summary>
-        <ul class="list">${rels.map((r) => relRow(r, "episode")).join("")}</ul>
+        <ul class="list">${rels.map((r) => relRow(r, d)).join("")}</ul>
       </details>`;
     }).join("");
   } else {
-    body = `<ul class="list">${d.releases.map((r) => relRow(r, "movie")).join("")}</ul>`;
+    body = `<ul class="list">${d.releases.map((r) => relRow(r, d)).join("")}</ul>`;
   }
   const lacking = [...missing.values()].reduce((a, x) => a + x.size, 0), lackSeasons = [...missing.keys()].filter((n) => n >= 0);
   const allMine = series ? owned && !lacking : d.releases.some((r) => r.mine);
@@ -588,13 +590,14 @@ async function detail(it) {
           ${d.can_request ? mainButton
             : `<span class="small muted">${t("Installe l'agent pour ajouter directement à {app}.", { app: target })}</span>`}
           ${d.arr_url ? `<a class="linkbtn" id="open-arr" href="${esc(d.arr_url)}" target="_blank" rel="noopener noreferrer">${t("Ouvrir dans {app}", { app: target })} ↗</a>` : ""}
-          <span class="small" id="req-msg">${d.requests.length ? reqState(d.requests[0]) : ""}</span>
+          <span class="small" id="req-msg"></span>
         </div>
         ${offline ? `<p class="small muted">${t("Personne en ligne n'a ce titre pour l'instant : {app} prendra une release ailleurs s'il en trouve une.", { app: target })}</p>` : ""}
         <div class="row tight links" style="margin-bottom:1rem">${links}</div>
         <section class="card">
           <h2>${series ? t("Saisons disponibles") : t("Releases disponibles")}</h2>
           ${body}
+          ${d.can_grab ? (d.releases.some((r) => !r.mine) ? `<p class="small muted" style="margin-top:.75rem">${t("« Télécharger cette release » prend exactement celle-là, même si ton profil de qualité la refuserait. {app} l'importe à la fin.", { app: target })}</p>` : "") : d.can_request ? `<p class="small warn" style="margin-top:.75rem">${t("Mets ton agent à jour (0.6.0 ou plus) pour choisir une release")}</p>` : ""}
           ${d.can_request && !allMine ? `<p class="small muted" style="margin-top:.75rem">${t("« Ajouter à {app} » passe par ton agent : il ajoute le titre à ton {app} (ou à Seerr si tu l'as choisi dans l'agent) et lance la recherche, qui trouvera les releases de tes potes via potarr.", { app: target })}</p>` : ""}
         </section>
       </div>
@@ -603,28 +606,42 @@ async function detail(it) {
   const tr = $("#trailer");
   if (tr) api(`/api/trailer?${p}`).then((r) => { if (r.youtube) { tr.href = `https://www.youtube.com/watch?v=${encodeURIComponent(r.youtube)}`; tr.hidden = false; } }).catch(() => {});
   let poll;
+  const pending = (r) => ["queued", "taken"].includes(r.state);
+  // La demande la plus récente de chaque sorte : le titre en haut, chaque release sur sa ligne.
+  const paintReqs = (reqs) => {
+    const last = new Map();
+    reqs.forEach((r) => { const k = r.info_hash || ""; if (!last.has(k)) last.set(k, r); });
+    last.forEach((r, k) => {
+      const el = k ? [...app.querySelectorAll("[data-grab-msg]")].find((x) => x.dataset.grabMsg === k) : $("#req-msg");
+      if (el) el.innerHTML = reqState(r);
+      const b = k && app.querySelector(`[data-grab="${k}"]`);
+      if (b && pending(r)) b.disabled = true;
+      if (b && r.state === "failed") { b.disabled = false; b.textContent = t("Réessayer"); }
+    });
+    return [...last.values()].some(pending);
+  };
   const watch = (tries = 0) => {
     clearTimeout(poll);
     poll = setTimeout(async () => {
       if (!document.body.contains($("#req-msg"))) return;
       const n = await api(`/api/title?${p}`).catch(() => null);
-      if (!n || !n.requests.length) return;
-      $("#req-msg").innerHTML = reqState(n.requests[0]);
-      if (["queued", "taken"].includes(n.requests[0].state) && tries < 40) watch(tries + 1);
+      if ((!n || paintReqs(n.requests)) && tries < 120) watch(tries + 1);
     }, 3000);
   };
-  const send = async (seasons, btn) => {
+  const post = async (body, btn, el) => {
     btn.disabled = true;
     try {
-      await api("/api/requests", { method: "POST", body: { kind: d.kind, tmdb_id: d.tmdb_id, tvdb_id: d.tvdb_id, seasons } });
-      $("#req-msg").innerHTML = `<span class="muted">${t("envoyé à ton agent…")}</span>`;
+      await api("/api/requests", { method: "POST", body: { kind: d.kind, tmdb_id: d.tmdb_id, tvdb_id: d.tvdb_id, ...body } });
+      el.innerHTML = `<span class="muted">${t("envoyé à ton agent…")}</span>`;
       btn.textContent = t("Envoyé");
       watch();
-    } catch (e) { $("#req-msg").innerHTML = `<span class="err">${esc(e.message)}</span>`; btn.disabled = false; }
+    } catch (e) { el.innerHTML = `<span class="err">${esc(e.message)}</span>`; btn.disabled = false; }
   };
+  const send = (seasons, btn) => post({ seasons }, btn, $("#req-msg"));
+  app.querySelectorAll("[data-grab]").forEach((b) => (b.onclick = () => post({ info_hash: b.dataset.grab }, b, b.closest("li").querySelector("[data-grab-msg]"))));
   if ($("#req-all")) $("#req-all").onclick = (e) => send(owned ? lackSeasons : null, e.currentTarget);
   app.querySelectorAll("[data-season-req]").forEach((b) => (b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); send([+b.dataset.seasonReq], b); }));
-  if (d.requests.length && ["queued", "taken"].includes(d.requests[0].state)) watch();
+  if (paintReqs(d.requests)) watch();
 }
 
 /* Mon compte */

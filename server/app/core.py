@@ -211,6 +211,22 @@ def online_ids(conn) -> set:
         "SELECT id, agent_seen_at, agent_status FROM users WHERE banned=0 AND agent_token_hash IS NOT NULL") if can_seed(r)}
 
 
+def release_of(conn, info_hash: str, kind: str, col: str, val: int):
+    """A prepared release of this very title: what it covers and who can send it."""
+    rows = conn.execute(
+        f"SELECT i.user_id, i.season, i.episodes, i.release_name, t.id AS tid, t.name, t.files FROM items i "
+        f"JOIN torrents t ON t.id=i.torrent_id JOIN users u ON u.id=i.user_id "
+        f"WHERE u.banned=0 AND t.info_hash=? AND i.kind=? AND i.{col}=?", (info_hash, kind, val)).fetchall()
+    if not rows:
+        return None
+    seasons = {}
+    for r in rows:
+        if r["season"] is not None:
+            seasons.setdefault(r["season"], set()).update(json.loads(r["episodes"] or "[]"))
+    return {"torrent_id": rows[0]["tid"], "name": rows[0]["name"] if (rows[0]["files"] or 1) > 1 else rows[0]["release_name"],
+            "holders": {r["user_id"] for r in rows}, "episodes": {s: sorted(e) for s, e in seasons.items()}}
+
+
 def holders(conn, torrent_id: int, exclude_user: int = None):
     now = int(time.time())
     rows = conn.execute(

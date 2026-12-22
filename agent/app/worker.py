@@ -363,10 +363,13 @@ class Agent:
         label = (req.get("title") or ident) + (f" ({req['year']})" if req.get("year") else "")
         if req.get("seasons"):
             label += " · " + ", ".join(f"S{n:02d}" for n in req["seasons"])
-        rec = {"at": int(time.time()), "name": f"Ajout : {label}", "result": "en cours"}
+        rel = req.get("release")
+        if rel:
+            label = rel.get("name") or label
+        rec = {"at": int(time.time()), "name": f"{'Téléchargement' if rel else 'Ajout'} : {label}", "result": "en cours"}
         self.status["jobs"].appendleft(rec)
         try:
-            state, detail = "done", self.add_title(req)
+            state, detail = "done", self.grab_release(req) if rel else self.add_title(req)
         except (arr.ArrError, seerr.SeerrError) as exc:
             state, detail = ("done", str(exc)) if "déjà demandé" in str(exc) else ("failed", str(exc))
         except Exception as exc:  # noqa: BLE001
@@ -377,6 +380,47 @@ class Agent:
         except ServerError as exc:
             self.error(f"compte-rendu d'ajout : {exc}")
 
+    def _arr_for(self, req):
+        """(client, name, id, profile, root) for this request."""
+        c, movie = self.cfg(), req["kind"] == "movie"
+        name, ident = ("radarr", req.get("tmdb_id")) if movie else ("sonarr", req.get("tvdb_id"))
+        if not c[name]["enabled"]:
+            raise arr.ArrError(f"{SERVICE_NAMES[name]} n'est pas configuré sur cet agent")
+        if not ident:
+            raise arr.ArrError("pas d'identifiant TMDB pour ce film" if movie else "pas d'identifiant TVDB pour cette série")
+        a = c.get("adding") or {}
+        return (arr.ArrClient(c[name]["url"], c[name]["api_key"]), name, ident,
+                a.get(f"{name}_profile") or 0, a.get(f"{name}_root") or "")
+
+    def grab_release(self, req):
+        """« Télécharger cette release » : Radarr/Sonarr la télécharge lui-même, donc l'importe sans
+        deviner. S'il ne la voit pas dans ses indexeurs, on la met dans sa catégorie qBittorrent."""
+        rel = req["release"]
+        if rel.get("gone"):
+            raise arr.ArrError("cette release n'existe plus")
+        client, name, ident, profile, root = self._arr_for(req)
+        label, ih, q = SERVICE_NAMES[name], rel["info_hash"], self.qbit()
+        if q.get(ih):
+            return "déjà dans qBittorrent"
+        why = "absente de ses indexeurs"
+        try:
+            if name == "radarr":
+                sent = arr.grab_movie(client, ident, ih, profile, root)
+            else:
+                sent = arr.grab_episodes(client, ident, ih, rel.get("episodes") or {}, profile, root)
+            if sent:
+                return f"téléchargement lancé par {label}"
+        except arr.GrabError as exc:  # titre introuvable ou ajout refusé : pas de secours, rien ne l'importerait
+            why = str(exc)
+        if q.get(ih):  # Radarr/Sonarr a répondu trop tard, mais l'a bien lancé
+            return f"téléchargement lancé par {label}"
+        category = arr.download_category(client, req["kind"], urlsplit(q.url).port)
+        if not category:
+            raise arr.ArrError(f"{label} n'a pas pu la prendre ({why}) et n'a pas de catégorie qBittorrent où la déposer")
+        q.add_download(base64.b64decode(rel["torrent"]), category)
+        q.wait_for(ih)
+        return f"envoyée à qBittorrent, catégorie {category} : {label} l'importera à la fin ({why})"
+
     def add_title(self, req):
         """« Ajouter à mon Radarr/Sonarr » demandé depuis le site."""
         c = self.cfg()
@@ -384,19 +428,10 @@ class Agent:
         if a.get("via_seerr") and c["seerr"]["url"]:
             return seerr.Seerr(c["seerr"]["url"], c["seerr"]["api_key"]).request(
                 req["kind"], req.get("tmdb_id"), req.get("seasons"))
-        if req["kind"] == "movie":
-            if not c["radarr"]["enabled"]:
-                raise arr.ArrError("Radarr n'est pas configuré sur cet agent")
-            if not req.get("tmdb_id"):
-                raise arr.ArrError("pas d'identifiant TMDB pour ce film")
-            return arr.add_movie(arr.ArrClient(c["radarr"]["url"], c["radarr"]["api_key"]), req["tmdb_id"],
-                                 a.get("radarr_profile") or 0, a.get("radarr_root") or "")
-        if not c["sonarr"]["enabled"]:
-            raise arr.ArrError("Sonarr n'est pas configuré sur cet agent")
-        if not req.get("tvdb_id"):
-            raise arr.ArrError("pas d'identifiant TVDB pour cette série")
-        return arr.add_series(arr.ArrClient(c["sonarr"]["url"], c["sonarr"]["api_key"]), req["tvdb_id"],
-                              req.get("seasons"), a.get("sonarr_profile") or 0, a.get("sonarr_root") or "")
+        client, name, ident, profile, root = self._arr_for(req)
+        if name == "radarr":
+            return arr.add_movie(client, ident, profile, root)
+        return arr.add_series(client, ident, req.get("seasons"), profile, root)
 
     def seed(self, job):
         """Returns (state, detail, reason). Never deletes or moves a file."""
@@ -574,7 +609,7 @@ class Agent:
                 self.error(f"heartbeat : {exc}")
             time.sleep(60)
 
-    version = "0.5.0"
+    version = "0.6.0"
 
 
 def _complete(t):

@@ -111,6 +111,7 @@ en cours
 en seed
 échec : {a}
 Ajout : {a}
+Téléchargement : {a}
 déjà présent dans qBittorrent
 seed depuis le torrent d'origine
 seed depuis la bibliothèque
@@ -139,3 +140,13 @@ Passkey refusée
 Passkey déjà enregistrée, ou limite de 10 atteinte
 Passkey inconnue
 Passkey refusée ou retirée de ce compte
+Mets ton agent à jour (0.6.0 ou plus) pour choisir une release
+Cette release n'existe plus : recharge la page
+Celui qui a cette release est hors ligne : réessaie plus tard
+cette release n'existe plus
+déjà dans qBittorrent
+téléchargement lancé par {a}
+{a} n'a pas pu la prendre ({b}) et n'a pas de catégorie qBittorrent où la déposer
+envoyée à qBittorrent, catégorie {a} : {b} l'importera à la fin ({c})
+absente de ses indexeurs
+série ajoutée, mais Sonarr n'a pas encore chargé ses épisodes : réessaie dans un instant

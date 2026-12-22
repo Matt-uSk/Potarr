@@ -23,6 +23,10 @@ class ArrError(Exception):
     pass
 
 
+class GrabError(ArrError):
+    """The title is in Radarr/Sonarr, but it could not download the chosen release."""
+
+
 class ArrClient:
     def __init__(self, url, api_key, timeout=30):
         self.url = (url or "").rstrip("/")
@@ -117,64 +121,147 @@ def _pick(client, profile_id, root):
     return pid, path
 
 
-def add_movie(client, tmdb_id, profile_id=0, root=""):
-    """Add a film to Radarr and search it, or search it if it is already there."""
-    found = client.get("/movie/lookup/tmdb", tmdbId=int(tmdb_id))
+def _movie(client, tmdb_id):
+    try:
+        found = client.get("/movie/lookup/tmdb", tmdbId=int(tmdb_id))
+    except ArrError as exc:
+        if str(exc) not in ("NotFound", "HTTP 404"):
+            raise
+        found = None
     movie = found[0] if isinstance(found, list) else found
     if not movie:
         raise ArrError("film introuvable dans Radarr")
+    return movie
+
+
+def _create_movie(client, movie, profile_id, root, search):
+    pid, path = _pick(client, profile_id, root)
+    movie.update(qualityProfileId=pid, rootFolderPath=path, monitored=True,
+                 minimumAvailability=movie.get("minimumAvailability") or "released",
+                 addOptions={"searchForMovie": search})
+    return client.post("/movie", movie), path
+
+
+def add_movie(client, tmdb_id, profile_id=0, root=""):
+    """Add a film to Radarr and search it, or search it if it is already there."""
+    movie = _movie(client, tmdb_id)
     if movie.get("id"):
         if movie.get("hasFile"):
             return "déjà dans Radarr, fichier présent"
         client.post("/command", {"name": "MoviesSearch", "movieIds": [movie["id"]]})
         return "déjà dans Radarr : recherche lancée"
-    pid, path = _pick(client, profile_id, root)
-    movie.update(qualityProfileId=pid, rootFolderPath=path, monitored=True,
-                 minimumAvailability=movie.get("minimumAvailability") or "released",
-                 addOptions={"searchForMovie": True})
-    client.post("/movie", movie)
+    _, path = _create_movie(client, movie, profile_id, root, True)
     return f"ajouté à Radarr ({path}), recherche lancée"
+
+
+def _series(client, tvdb_id):
+    found = client.get("/series/lookup", term=f"tvdb:{int(tvdb_id)}")
+    if not found:
+        raise ArrError("série introuvable dans Sonarr")
+    return found[0]
+
+
+def _create_series(client, series, profile_id, root, everything):
+    pid, path = _pick(client, profile_id, root)
+    series.update(qualityProfileId=pid, rootFolderPath=path, monitored=True, seasonFolder=True)
+    try:  # Sonarr v3 exige un profil de langue, v4 n'en a plus
+        langs = client.get("/languageprofile")
+        if langs:
+            series["languageProfileId"] = langs[0]["id"]
+    except ArrError:
+        pass
+    if everything:
+        series["addOptions"] = {"monitor": "all", "searchForMissingEpisodes": True}
+        return client.post("/series", series), path
+    for se in series.get("seasons") or []:
+        se["monitored"] = False
+    series["addOptions"] = {"monitor": "none", "searchForMissingEpisodes": False}
+    return _settled(client, client.post("/series", series)["id"]), path
+
+
+def _settled(client, series_id, timeout=90):
+    """A new series gets its episodes a few seconds later, then Sonarr applies « monitor: none »
+    and drops addOptions. Anything set before that would be lost."""
+    end = time.time() + timeout
+    while True:
+        series = client.get(f"/series/{series_id}")
+        if not series.get("addOptions") and client.get("/episode", seriesId=series_id):
+            return series
+        if time.time() > end:
+            raise ArrError("série ajoutée, mais Sonarr n'a pas encore chargé ses épisodes : réessaie dans un instant")
+        time.sleep(2)
 
 
 def add_series(client, tvdb_id, seasons=None, profile_id=0, root=""):
     """Add a series to Sonarr (all of it, or some seasons) and search what was asked."""
-    found = client.get("/series/lookup", term=f"tvdb:{int(tvdb_id)}")
-    if not found:
-        raise ArrError("série introuvable dans Sonarr")
-    series = found[0]
-    wanted = set(seasons or [])
-    if not series.get("id"):
-        pid, path = _pick(client, profile_id, root)
-        series.update(qualityProfileId=pid, rootFolderPath=path, monitored=True, seasonFolder=True)
-        try:  # Sonarr v3 exige un profil de langue, v4 n'en a plus
-            langs = client.get("/languageprofile")
-            if langs:
-                series["languageProfileId"] = langs[0]["id"]
-        except ArrError:
-            pass
-        if not wanted:
-            series["addOptions"] = {"monitor": "all", "searchForMissingEpisodes": True}
-            client.post("/series", series)
-            return f"ajoutée à Sonarr ({path}), recherche lancée"
-        for se in series.get("seasons") or []:
-            se["monitored"] = se.get("seasonNumber") in wanted
-        series["addOptions"] = {"monitor": "none", "searchForMissingEpisodes": False}
-        series = client.post("/series", series)
-        msg = f"ajoutée à Sonarr ({path})"
-    else:
+    series, wanted = _series(client, tvdb_id), set(seasons or [])
+    if series.get("id"):
         if not wanted:
             client.post("/command", {"name": "SeriesSearch", "seriesId": series["id"]})
             return "déjà dans Sonarr : recherche lancée"
         return _complete_series(client, client.get(f"/series/{series['id']}"), wanted)
-    eps = [e["id"] for e in client.get("/episode", seriesId=series["id"]) if e.get("seasonNumber") in wanted]
-    if eps:
-        client.put("/episode/monitor", {"episodeIds": eps, "monitored": True})
-    for n in sorted(wanted):
-        client.post("/command", {"name": "SeasonSearch", "seriesId": series["id"], "seasonNumber": n})
+    series, path = _create_series(client, series, profile_id, root, not wanted)
+    if not wanted:
+        return f"ajoutée à Sonarr ({path}), recherche lancée"
+    _complete_series(client, series, wanted)
     label = ", ".join(str(n) for n in sorted(wanted))
     if len(wanted) > 1:
-        return f"{msg} : saisons {label} suivies, recherche lancée"
-    return f"{msg} : saison {label} suivie, recherche lancée"
+        return f"ajoutée à Sonarr ({path}) : saisons {label} suivies, recherche lancée"
+    return f"ajoutée à Sonarr ({path}) : saison {label} suivie, recherche lancée"
+
+
+# ---------------------------------------------------- une release précise
+def grab_movie(client, tmdb_id, info_hash, profile_id=0, root=""):
+    """Make Radarr download this very release. False if its indexers did not return it."""
+    movie = _movie(client, tmdb_id)
+    if not movie.get("id"):
+        movie, _ = _create_movie(client, movie, profile_id, root, False)
+    return _grab(client, info_hash, [{"movieId": movie["id"]}], {"movieId": movie["id"]})
+
+
+def grab_episodes(client, tvdb_id, info_hash, episodes, profile_id=0, root=""):
+    """Same for Sonarr. episodes: {season: [numbers]} covered by the release; only those are monitored."""
+    series = _series(client, tvdb_id)
+    if not series.get("id"):
+        series, _ = _create_series(client, series, profile_id, root, False)
+    sid, wanted = series["id"], {(int(s), e) for s, nums in episodes.items() for e in nums}
+    eps = [e for e in client.get("/episode", seriesId=sid) if (e.get("seasonNumber"), e.get("episodeNumber")) in wanted]
+    lacking = [e["id"] for e in eps if not e.get("hasFile")]
+    if lacking:
+        client.put("/episode/monitor", {"episodeIds": lacking, "monitored": True})
+    by_season = [{"seriesId": sid, "seasonNumber": int(s)} for s in episodes]
+    single = [{"episodeId": eps[0]["id"]}] if eps else []
+    body = {"seriesId": sid, **({"episodeId": eps[0]["id"]} if len(eps) == 1 else {})}
+    return _grab(client, info_hash, single + by_season if len(wanted) == 1 else by_season + single, body)
+
+
+def _grab(client, info_hash, searches, body):
+    """Interactive search, then « download » on the result with this exact info hash."""
+    before, client.timeout = client.timeout, 180  # interroge tous les indexeurs : souvent long
+    try:
+        for params in searches:
+            for r in client.get("/release", **params) or []:
+                if info_hash in ((r.get("infoHash") or "").lower(), (r.get("guid") or "").lower()):
+                    client.post("/release", {"guid": r["guid"], "indexerId": r["indexerId"], **body})
+                    return True
+    except ArrError as exc:
+        raise GrabError(str(exc)) from exc
+    finally:
+        client.timeout = before
+    return False
+
+
+def download_category(client, kind, port=None):
+    """Category this *arr watches in qBittorrent, or None."""
+    found = []
+    for d in client.get("/downloadclient"):
+        if d.get("implementation") != "QBittorrent" or not d.get("enable"):
+            continue
+        f = {x.get("name"): x.get("value") for x in d.get("fields") or []}
+        cat = f.get("movieCategory" if kind == "movie" else "tvCategory")
+        if cat:
+            found.append((f.get("port") != port, d.get("priority") or 1, cat))
+    return min(found)[2] if found else None
 
 
 def _complete_series(client, series, wanted):

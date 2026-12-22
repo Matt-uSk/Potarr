@@ -158,6 +158,7 @@ with open(f"{ROOT}/qbt/qBittorrent/config/qBittorrent.conf", "w") as fh:
     fh.write(conf)
 lookup = {
     "movies": {"603": {"title": "The Matrix", "year": 1999, "tmdbId": 603, "titleSlug": "the-matrix-603", "images": []},
+               "949": {"title": "Heat", "year": 1995, "tmdbId": 949, "images": []},
                "329865": {"id": 1, "title": "Arrival", "tmdbId": 329865, "hasFile": True},
                "438631": {"id": 2, "title": "Dune", "tmdbId": 438631, "hasFile": False}},
     "series": {"95396": {"title": "Severance", "tvdbId": 371980, "seasons": [{"seasonNumber": 1, "monitored": False}, {"seasonNumber": 2, "monitored": False}]},

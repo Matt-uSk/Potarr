@@ -323,5 +323,16 @@
   "Passkey refusée": "Passkey refused",
   "Passkey déjà enregistrée, ou limite de 10 atteinte": "Passkey already registered, or limit of 10 reached",
   "Passkey inconnue": "Unknown passkey",
-  "Passkey refusée ou retirée de ce compte": "Passkey refused, or removed from this account"
+  "Passkey refusée ou retirée de ce compte": "Passkey refused, or removed from this account",
+  "Mets ton agent à jour (0.6.0 ou plus) pour choisir une release": "Update your agent (0.6.0 or later) to pick a release",
+  "Cette release n'existe plus : recharge la page": "This release no longer exists: reload the page",
+  "Celui qui a cette release est hors ligne : réessaie plus tard": "The member who has this release is offline: try again later",
+  "cette release n'existe plus": "this release no longer exists",
+  "déjà dans qBittorrent": "already in qBittorrent",
+  "téléchargement lancé par {a}": "download started by {a}",
+  "{a} n'a pas pu la prendre ({b}) et n'a pas de catégorie qBittorrent où la déposer": "{a} couldn't take it ({b}) and has no qBittorrent category to put it in",
+  "envoyée à qBittorrent, catégorie {a} : {b} l'importera à la fin ({c})": "sent to qBittorrent, category {a}: {b} will import it at the end ({c})",
+  "absente de ses indexeurs": "not found in its indexers",
+  "série ajoutée, mais Sonarr n'a pas encore chargé ses épisodes : réessaie dans un instant": "series added, but Sonarr hasn't loaded its episodes yet: try again in a moment",
+  "Téléchargement : {a}": "Download: {a}"
 }

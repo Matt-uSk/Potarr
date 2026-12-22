@@ -59,6 +59,7 @@ Chaque membre ajoute potarr comme indexer Torznab dans Radarr et Sonarr. Les rel
 - Assistants d'installation (serveur et agent) ; le code d'invitation n'est consommé qu'une fois Radarr/Sonarr et qBittorrent vérifiés
 - Catalogue avec affiches, tri, filtres (type, qualité, membre, « masquer ce que j'ai », « prêts seulement »), recherche sans accents, pagination, bandeau « Ajoutés récemment »
 - Séries rangées par saison, dépliables ; packs de saison affichés sous leur nom d'origine
+- **Télécharger une release précise** d'un pote depuis sa fiche, importée ensuite par Radarr / Sonarr
 - **Ajouter à Radarr / Sonarr** depuis une fiche (titre entier ou une saison), en option **via Seerr** (Overseerr / Jellyseerr)
 - Ce qu'un pote cherche est préparé en premier chez ceux qui l'ont
 - qBittorrent 4.5+ et 5.x (mot de passe ou clé API), Radarr v3+, Sonarr v3/v4

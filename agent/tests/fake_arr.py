@@ -4,6 +4,7 @@ usage: fake_arr.py radarr|sonarr PORT FIXTURE.json
 """
 import json
 import sys
+import time
 
 from flask import Flask, jsonify, request
 
@@ -52,7 +53,9 @@ def series():
 @app.get("/api/v3/episode")
 def episodes():
     sid = int(request.args["seriesId"])
-    if sid >= 200:  # série ajoutée pendant le test : 2 épisodes par saison
+    if sid >= 200:  # série ajoutée pendant le test : 2 épisodes par saison, chargés après 3 s comme le vrai Sonarr
+        if not settled(sid):
+            return jsonify([])
         return jsonify([{"id": sid * 100 + n * 10 + e, "seriesId": sid, "seasonNumber": n, "episodeNumber": e}
                         for n in range(0, 6) for e in (1, 2)])
     return jsonify([e for e in data()["episodes"] if e["seriesId"] == sid])
@@ -67,6 +70,39 @@ def episodefiles():
 # ---- ajouts (Radarr / Sonarr) : on garde la trace des appels pour les tests
 CALLS = []
 ADDED = {}
+BORN = {}
+RELEASES = []
+
+
+def settled(sid):
+    return time.time() - BORN.get(sid, 0) > 3
+
+
+@app.route("/api/v3/_releases", methods=["POST"])
+def set_releases():
+    RELEASES[:] = request.get_json()
+    return jsonify(ok=True)
+
+
+@app.get("/api/v3/release")
+def releases():
+    CALLS.append({"GET /release": request.args.to_dict()})
+    return jsonify([r for r in RELEASES if all(str(r.get("_only", {}).get(k, v)) == v for k, v in request.args.items())])
+
+
+@app.post("/api/v3/release")
+def grab():
+    CALLS.append({"POST /release": request.get_json()})
+    return jsonify(request.get_json())
+
+
+@app.get("/api/v3/downloadclient")
+def downloadclient():
+    field = "movieCategory" if kind == "radarr" else "tvCategory"
+    return jsonify([
+        {"implementation": "Deluge", "enable": True, "priority": 1, "fields": [{"name": field, "value": "deluge-cat"}]},
+        {"implementation": "QBittorrent", "enable": True, "priority": 1, "fields": [{"name": "port", "value": 9999}, {"name": field, "value": "autre"}]},
+        {"implementation": "QBittorrent", "enable": True, "priority": 2, "fields": [{"name": "port", "value": 8181}, {"name": field, "value": "radarr" if kind == "radarr" else "tv-sonarr"}]}])
 
 
 @app.get("/_calls")
@@ -115,9 +151,10 @@ def series_lookup():
 @app.post("/api/v3/series")
 def series_add():
     body = request.get_json()
-    CALLS.append({"POST /series": body})
+    CALLS.append({"POST /series": json.loads(json.dumps(body))})
     body["id"] = 200 + len(ADDED)
     ADDED[("series", body["tvdbId"])] = body
+    BORN[body["id"]] = time.time()
     return jsonify(body), 201
 
 
@@ -125,6 +162,8 @@ def series_add():
 def series_get(sid):
     for (k, _), v in ADDED.items():
         if k == "series" and v["id"] == sid:
+            if settled(sid):
+                v.pop("addOptions", None)
             return jsonify(v)
     return jsonify(message="NotFound"), 404
 
@@ -138,6 +177,9 @@ def series_put(sid):
 
 @app.put("/api/v3/episode/monitor")
 def ep_monitor():
+    ids = request.get_json()["episodeIds"]
+    if any(i >= 20000 and not settled(i // 100) for i in ids):
+        return jsonify(message="épisodes pas encore chargés"), 404
     CALLS.append({"PUT /episode/monitor": request.get_json()})
     return jsonify([]), 202
 

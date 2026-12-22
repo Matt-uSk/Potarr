@@ -380,5 +380,19 @@
   "Pour en ajouter une, ouvre le site par son adresse publique : {url}": "To add one, open the site at its public address: {url}",
   "Indisponible : l'adresse publique du serveur doit être un nom de domaine en HTTPS.": "Unavailable: the server's public address must be a domain name over HTTPS.",
   "Retirer la passkey « {name} » ? Tes autres appareils connectés seront déconnectés.": "Remove the passkey “{name}”? Your other signed-in devices will be signed out.",
-  "Avec une passkey": "With a passkey"
+  "Avec une passkey": "With a passkey",
+  "Mets ton agent à jour (0.6.0 ou plus) pour choisir une release": "Update your agent (0.6.0 or later) to pick a release",
+  "Cette release n'existe plus : recharge la page": "This release no longer exists: reload the page",
+  "Celui qui a cette release est hors ligne : réessaie plus tard": "The member who has this release is offline: try again later",
+  "cette release n'existe plus": "this release no longer exists",
+  "déjà dans qBittorrent": "already in qBittorrent",
+  "téléchargement lancé par {a}": "download started by {a}",
+  "{a} n'a pas pu la prendre ({b}) et n'a pas de catégorie qBittorrent où la déposer": "{a} couldn't take it ({b}) and has no qBittorrent category to put it in",
+  "envoyée à qBittorrent, catégorie {a} : {b} l'importera à la fin ({c})": "sent to qBittorrent, category {a}: {b} will import it at the end ({c})",
+  "absente de ses indexeurs": "not found in its indexers",
+  "série ajoutée, mais Sonarr n'a pas encore chargé ses épisodes : réessaie dans un instant": "series added, but Sonarr hasn't loaded its episodes yet: try again in a moment",
+  "Télécharger cette release": "Download this release",
+  "Réessayer": "Try again",
+  "« Télécharger cette release » prend exactement celle-là, même si ton profil de qualité la refuserait. {app} l'importe à la fin.": "“Download this release” takes exactly that one, even if your quality profile would refuse it. {app} imports it at the end.",
+  "Téléchargement : {a}": "Download: {a}"
 }

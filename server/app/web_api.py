@@ -256,7 +256,7 @@ def title():
                 "release_name": r["release_name"], "size": r["size"], "quality": r["quality"],
                 "resolution": r["resolution"], "languages": json.loads(r["languages"] or "[]"),
                 "season": r["season"], "episodes": [], "pack": False,
-                "ready": bool(r["info_hash"]), "holders": [],
+                "ready": bool(r["info_hash"]), "info_hash": r["info_hash"], "holders": [],
                 "seeders": len(current_app.swarms.seeding_users(r["info_hash"]) & online) if r["info_hash"] else 0,
                 "mine": False, "online": False, "seen_at": None,
             }
@@ -279,18 +279,18 @@ def title():
     m = _meta_lookup(conn).get(tmdb.meta_key(kind, tmdb_id, tvdb_id)) or {}
     first = rows[0] if rows else {}
     mine_req = conn.execute(
-        f"SELECT id, seasons, state, detail, updated_at FROM requests WHERE user_id=? AND kind=? AND {col}=? "
-        "ORDER BY id DESC LIMIT 5", (request.user["id"], kind, val)).fetchall()
+        f"SELECT id, seasons, info_hash, state, detail, updated_at FROM requests WHERE user_id=? AND kind=? AND {col}=? "
+        "ORDER BY id DESC LIMIT 30", (request.user["id"], kind, val)).fetchall()
     return jsonify(
         title=m.get("title") or (first["title"] if rows and first["title"] else first["release_name"] if rows else ""),
         year=m.get("year") or (first["year"] if rows else None), overview=m.get("overview"),
         poster=f"/posters/{m['poster']}" if m.get("poster") else None,
         kind=kind, tmdb_id=tmdb_id or m.get("tmdb_id"), tvdb_id=tvdb_id or (first["tvdb_id"] if rows else None),
         releases=list(releases.values()), my_episodes={k: sorted(v) for k, v in my_episodes.items()},
-        can_request=bool(request.user["agent_token_hash"]),
+        can_request=bool(request.user["agent_token_hash"]), can_grab=_can_grab(request.user),
         seerr_url=request.user["seerr_url"] or None, arr_url=arr_url,
         requests=[{"id": r["id"], "seasons": json.loads(r["seasons"]) if r["seasons"] else None,
-                   "state": r["state"], "detail": r["detail"], "at": r["updated_at"]} for r in mine_req],
+                   "info_hash": r["info_hash"], "state": r["state"], "detail": r["detail"], "at": r["updated_at"]} for r in mine_req],
     )
 
 
@@ -319,6 +319,12 @@ def trailer():
     return jsonify(youtube=yt or None)
 
 
+def _can_grab(user):
+    """An older agent would ignore the chosen release and add the whole title."""
+    v = updates.parse(user["agent_version"])
+    return bool(user["agent_token_hash"] and v and v >= (0, 6, 0))
+
+
 @bp.post("/api/requests")
 @security.login_required
 def create_request():
@@ -342,18 +348,31 @@ def create_request():
     m = _meta_lookup(conn).get(tmdb.meta_key(kind, tmdb_id, tvdb_id)) or {}
     row = conn.execute(f"SELECT MAX(title) AS title, MAX(year) AS year, MAX(tvdb_id) AS tvdb, MAX(tmdb_id) AS tmdb "
                        f"FROM items WHERE kind=? AND {col}=?", (kind, val)).fetchone()
+    info_hash = str(data.get("info_hash") or "").lower() or None
+    if info_hash:  # « Télécharger cette release »
+        if not _can_grab(user):
+            return jsonify(error="Mets ton agent à jour (0.6.0 ou plus) pour choisir une release"), 409
+        rel = core.release_of(conn, info_hash, kind, col, val)
+        if not rel:
+            return jsonify(error="Cette release n'existe plus : recharge la page"), 404
+        if not (rel["holders"] & core.online_ids(conn)) - {user["id"]}:
+            return jsonify(error="Celui qui a cette release est hors ligne : réessaie plus tard"), 409
+        seasons = None
     now = int(time.time())
     dup = conn.execute(
         f"SELECT id FROM requests WHERE user_id=? AND kind=? AND {col}=? AND COALESCE(seasons,'')=? "
+        "AND COALESCE(info_hash,'')=? "
         "AND state IN ('queued','taken') AND created_at > ?",
-        (user["id"], kind, val, json.dumps(seasons) if seasons else "", now - 600)).fetchone()
+        (user["id"], kind, val, json.dumps(seasons) if seasons else "", info_hash or "", now - 600)).fetchone()
     if not dup:
         conn.execute(
-            "INSERT INTO requests(user_id, kind, tmdb_id, tvdb_id, seasons, title, year, created_at, updated_at) "
-            "VALUES(?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO requests(user_id, kind, tmdb_id, tvdb_id, seasons, title, year, created_at, updated_at, info_hash) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?)",
             (user["id"], kind, tmdb_id or m.get("tmdb_id") or row["tmdb"], tvdb_id or row["tvdb"],
              json.dumps(seasons) if seasons else None, m.get("title") or row["title"], m.get("year") or row["year"],
-             now, now))
+             now, now, info_hash))
+    if info_hash:
+        return jsonify(ok=True)
     # Les potes qui ont ce titre sans l'avoir encore préparé le passent en premier.
     where = f"kind=? AND {col}=? AND torrent_id IS NULL AND user_id<>?"
     params = [kind, val, user["id"]]

@@ -159,6 +159,7 @@ MIGRATIONS = {
               "totp_recovery": "TEXT", "totp_last": "INTEGER NOT NULL DEFAULT 0",
               "webauthn_id": "TEXT", "session_salt": "TEXT"},
     "items": {"priority_at": "INTEGER", "slug": "TEXT"},
+    "requests": {"info_hash": "TEXT"},  # une release précise, au lieu du titre
     "meta": {"trailer": "TEXT"},  # NULL = pas encore cherchée, "" = aucune
 }
 
