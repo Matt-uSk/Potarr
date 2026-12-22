@@ -266,5 +266,14 @@
   "L'adresse seule suffit pour avoir un lien « Seerr » sur chaque fiche du serveur.": "The address alone is enough to get a “Seerr” link on every details page of the server.",
   "Faire passer les ajouts par Seerr (Overseerr / Jellyseerr)": "Send additions through Seerr (Overseerr / Jellyseerr)",
   "déjà dans Sonarr, aucun épisode manquant": "already in Sonarr, no missing episode",
-  "déjà dans Sonarr : recherche lancée pour les épisodes manquants ({a})": "already in Sonarr: searching for the missing episodes ({a})"
+  "déjà dans Sonarr : recherche lancée pour les épisodes manquants ({a})": "already in Sonarr: searching for the missing episodes ({a})",
+  "Informations": "About",
+  "Nouveautés": "What's new",
+  "Code source": "Source code",
+  "Soutenir le projet": "Support the project",
+  "potarr est gratuit. S'il te rend service, tu peux offrir un café à son auteur.": "potarr is free. If it helps you, you can buy its author a coffee.",
+  "Version de l'agent": "Agent version",
+  "Partage": "Sharing",
+  "Ajouts": "Adding",
+  "Général": "General"
 }

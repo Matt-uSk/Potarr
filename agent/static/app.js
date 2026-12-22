@@ -300,14 +300,40 @@ function done(tz) {
 /* ------------------------------------------------------------------ vues */
 const views = {};
 let timer = null;
-function show(name) {
-  if (!views[name]) name = "home";
-  location.hash = name;
+function show(path) {
+  let name = path.split("/")[0];
+  if (!views[name]) name = path = "home";
+  location.hash = path;
   clearTimeout(timer);
   nav.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
   views[name]().catch((e) => { if (e.setup || e.raw === "Non authentifié") boot(); else app.innerHTML = `<p class="err">${esc(e.message)}</p>`; });
 }
 nav.querySelectorAll("[data-view]").forEach((b) => (b.onclick = () => show(b.dataset.view)));
+
+/* Onglets d'une page : chaque section porte data-tab ; l'adresse (#page/onglet) garde le choix au rechargement. */
+const tabBar = (list) => `<nav class="tabs">${list.map(([id, label]) => `<button data-tabgo="${id}">${label}</button>`).join("")}</nav>`;
+function bindTabs(page, onTab) {
+  const btns = [...app.querySelectorAll("[data-tabgo]")];
+  const go = (id) => {
+    if (!btns.some((b) => b.dataset.tabgo === id)) id = btns[0].dataset.tabgo;
+    btns.forEach((b) => { const on = b.dataset.tabgo === id; b.classList.toggle("active", on); if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+    app.querySelectorAll("[data-tab]").forEach((x) => (x.hidden = x.dataset.tab !== id));
+    history.replaceState(null, "", `#${page}/${id}`);
+    if (onTab) onTab(id);
+  };
+  btns.forEach((b) => (b.onclick = () => go(b.dataset.tabgo)));
+  go(location.hash.slice(1).split("/")[1]);
+}
+const REPO = "https://github.com/Matt-uSk/potarr";
+const infoCard = (versions) => {
+  const link = (label, url, text) => `<li><span>${label}</span><a href="${url}" target="_blank" rel="noopener">${text} ↗</a></li>`;
+  return `<section class="card" data-tab="info" id="info"><h2>${t("Informations")}</h2><ul class="list">
+    ${versions.map(([label, v]) => `<li><span>${label}</span><span class="ver">v${esc(v || "?")}</span></li>`).join("")}
+    ${link(t("Nouveautés"), `${REPO}/blob/main/CHANGELOG.md`, "Changelog")}
+    ${link(t("Code source"), REPO, "GitHub")}
+    ${link(t("Soutenir le projet"), "https://ko-fi.com/mattusk", "Ko-fi")}</ul>
+    <p class="small muted">${t("potarr est gratuit. S'il te rend service, tu peux offrir un café à son auteur.")}</p></section>`;
+};
 
 const SERVICES = { radarr: "Radarr", sonarr: "Sonarr", qbittorrent: "qBittorrent" };
 views.home = async () => {
@@ -322,7 +348,7 @@ views.home = async () => {
         <span class="pill ${s.server.ok ? "on" : s.server.ok === false ? "off" : ""}">${s.server.ok ? t("serveur joignable") : s.server.ok === false ? t("serveur injoignable") : t("connexion…")}</span></div>
       <p class="meta" style="margin-top:.4rem"><a href="${esc(s.server.url)}" target="_blank" rel="noopener">${t("Ouvrir le serveur potarr ↗")}</a> <span class="muted">${esc(s.server.url)}</span> ${s.server.error ? `· <span class="err">${esc(tm(s.server.error))}</span>` : ""}</p>
       <div class="row tight">${svc("radarr", "Radarr")} ${svc("sonarr", "Sonarr")} ${svc("qbittorrent", "qBittorrent")}<button class="sm ghost" id="recheck">${t("Retester")}</button></div>
-      ${Object.entries(s.service_errors || {}).map(([k, m]) => `<p class="err" style="margin:.6rem 0 0">${esc(SERVICES[k])} : ${esc(tm(m))} · <a href="#settings" data-goto="settings">${t("Modifier la connexion")}</a></p>`).join("")}
+      ${Object.entries(s.service_errors || {}).map(([k, m]) => `<p class="err" style="margin:.6rem 0 0">${esc(SERVICES[k])} : ${esc(tm(m))} · <a href="#settings/connections" data-goto="settings/connections">${t("Modifier la connexion")}</a></p>`).join("")}
     </section>
     <section class="card">
       <div class="row between tight"><h2 style="margin:0">${t("Ce que je partage")}</h2><button class="sm" id="sync">${t("Synchroniser maintenant")}</button></div>
@@ -369,7 +395,7 @@ function connections(s) {
   const arrCard = (n, label) => card(n, label, s[n].enabled, `<label class="check"><input type="checkbox" data-f="enabled" ${s[n].enabled ? "checked" : ""}> ${t("J'utilise {app}", { app: label })}</label>
       <div class="grid2">${field(n, "url", "URL", s[n].url)}${field(n, "api_key", t("Clé API"), s[n].api_key, "password")}</div>`);
   const useKey = !!s.qbit.api_key;
-  return `<section class="card" id="conns"><h2>${t("Connexions")}</h2>
+  return `<section class="card" id="conns" data-tab="connections"><h2>${t("Connexions")}</h2>
     <p class="small muted">${t("Rien n'est enregistré si le test échoue : ta configuration actuelle reste en place.")}</p>
     ${arrCard("radarr", "Radarr")}${arrCard("sonarr", "Sonarr")}
     ${card("qbittorrent", "qBittorrent", true, `${field("qbittorrent", "url", t("URL de l'interface web"), s.qbit.url)}
@@ -409,20 +435,21 @@ function bindConnections(status) {
 views.settings = async () => {
   const [{ settings: s }, status] = await Promise.all([api("/api/settings"), api("/api/status")]);
   const m = (s.paths.mappings || [])[0] || {};
-  app.innerHTML = `<h1>${t("Réglages")} <span class="ver">v${esc($("#ver").textContent.slice(1) || "?")}</span></h1>
-    <section class="card"><h2>${t("Interface")}</h2>
+  app.innerHTML = `<h1>${t("Réglages")}</h1>
+    ${tabBar([["connections", t("Connexions")], ["sharing", t("Partage")], ["adding", t("Ajouts")], ["general", t("Général")], ["info", t("Informations")]])}
+    <section class="card" data-tab="general"><h2>${t("Interface")}</h2>
       <label>${t("Langue")}<select id="lang">${langOptions()}</select></label>
       <p class="small muted">${t("Une langue manque ? Les traductions sont de simples fichiers, voir le dépôt GitHub.")}</p></section>
     ${connections(s)}
-    <section class="card"><h2>${t("Seed pour les potes")}</h2>
+    <section class="card" data-tab="sharing"><h2>${t("Seed pour les potes")}</h2>
       <label>${t("Retirer un torrent de qBittorrent après (jours sans activité)")}<input id="idle" type="number" min="1" max="90" value="${s.seeding.idle_days}"></label>
       <p class="small muted">${t("Seuls les torrents ajoutés par potarr sont retirés, et jamais leurs fichiers.")}</p></section>
-    <section class="card"><h2>${t("Préparation des fichiers")}</h2>
+    <section class="card" data-tab="sharing"><h2>${t("Préparation des fichiers")}</h2>
       <label class="check"><input type="checkbox" id="hon" ${s.hashing.enabled ? "checked" : ""}> ${t("Hacher les fichiers qui ne sont plus dans qBittorrent")}</label>
       <label>${t("Débit maximal de lecture (Mo/s, 0 = illimité)")}<input id="mbps" type="number" min="0" value="${s.hashing.max_mbps}"></label>
       <p class="small muted">${t("Sur des disques mécaniques, une limite évite de gêner Plex pendant le premier passage.")}</p>
       <label>${t("Synchroniser le catalogue toutes les (minutes)")}<input id="sync" type="number" min="5" value="${s.sync_minutes}"></label></section>
-    <section class="card"><h2>${t("Ajouts depuis le catalogue")}</h2>
+    <section class="card" data-tab="adding"><h2>${t("Ajouts depuis le catalogue")}</h2>
       <p class="small muted">${t("Le bouton « Ajouter à Radarr / Sonarr » d'une fiche du serveur passe par cet agent. Choisis où vont les ajouts.")}</p>
       <div id="arr-opts" class="small muted">${t("Chargement des profils…")}</div>
       <h2 style="margin-top:1rem">${t("Seerr (facultatif)")}</h2>
@@ -434,14 +461,17 @@ views.settings = async () => {
         <label class="check"><input type="checkbox" id="via" ${s.adding.via_seerr ? "checked" : ""}> ${t("Faire passer les ajouts par Seerr (Overseerr / Jellyseerr)")}</label>
         <p class="small muted">${t("Seerr applique alors ses propres règles (approbation, serveur, profil).")}</p>
       </div></section>
-    <section class="card"><h2>${t("Adresse de cet agent")}</h2>
+    <section class="card" data-tab="general"><h2>${t("Adresse de cet agent")}</h2>
       <p class="small muted">${t("Sert au lien « Mon agent » sur le site du serveur. Remplie automatiquement à l'installation.")}</p>
       <label>${t("Adresse")}<input id="aurl" placeholder="http://192.168.1.10:7677" value="${esc(s.agent_url || "")}"></label></section>
-    <section class="card"><h2>${t("Chemins")}</h2>
+    <section class="card" data-tab="sharing"><h2>${t("Chemins")}</h2>
       <p class="small muted">${t("Seulement si qBittorrent voit tes fichiers sous un autre chemin que l'agent.")}</p>
       <div class="grid2"><label>${t("Chemin côté agent")}<input id="mf" value="${esc(m.from || "")}"></label><label>${t("Chemin côté qBittorrent")}<input id="mt" value="${esc(m.to || "")}"></label></div></section>
-    <p class="err" id="e"></p><div class="row"><button class="primary" id="save">${t("Enregistrer")}</button><span id="ok" class="small ok"></span></div>`;
-  $("#lang").onchange = async (e) => { await setLang(e.target.value); show("settings"); };
+    ${infoCard([[t("Version de l'agent"), $("#ver").textContent.slice(1)]])}
+    <div id="savebar"><p class="err" id="e"></p><div class="row"><button class="primary" id="save">${t("Enregistrer")}</button><span id="ok" class="small ok"></span></div></div>`;
+  // Les connexions s'enregistrent une par une, après leur test ; un seul bouton vaut pour les autres onglets.
+  bindTabs("settings", (id) => { $("#savebar").hidden = id === "connections" || id === "info"; });
+  $("#lang").onchange = async (e) => { await setLang(e.target.value); show("settings/general"); };
   bindConnections(status);
   $("#stest").onclick = async () => {
     $("#sres").className = "small muted"; $("#sres").textContent = t("Test…");

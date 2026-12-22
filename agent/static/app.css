@@ -118,3 +118,10 @@ details.conn { border-top: 1px solid var(--line); padding: .6rem 0; }
 details.conn > summary { margin: 0; padding: .3rem 0; }
 details.conn[open] > summary { margin-bottom: .6rem; }
 details.conn .check { margin-bottom: .5rem; }
+
+/* Onglets de réglages */
+.tabs { display: flex; flex-wrap: wrap; gap: 0 .25rem; margin: 0 0 1rem; border-bottom: 1px solid var(--line); }
+.tabs button { flex: none; background: none; border: 0; border-radius: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--muted); padding: .5rem .75rem; min-height: 40px; cursor: pointer; font: inherit; font-size: .925rem; }
+.tabs button:hover { color: var(--ink); }
+.tabs button.active { color: var(--ink); border-bottom-color: var(--teal); }
+[data-tab][hidden], #savebar[hidden] { display: none; }

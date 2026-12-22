@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.3.7
+- Réglages rangés en onglets : « Mon compte » et « Administration » sur le serveur, « Réglages » sur l'agent
+- Nouvel onglet « Informations » des deux côtés : version, changelog, GitHub et Ko-fi
+
 ## v0.3.6
 - Fiche d'une série déjà chez toi : plus de bouton « Ajouter toute la série » ; s'il te manque des épisodes que tes potes ont, un bouton propose de chercher seulement ceux-là
 - Une saison que tu as dans une autre release n'est plus proposée à l'ajout

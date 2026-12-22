@@ -128,7 +128,6 @@
   "Sans limite": "No limit",
   "Se connecter": "Sign in",
   "Sert à afficher jaquettes et synopsis dans le catalogue. Clé API v3 ou jeton de lecture v4, sur themoviedb.org → Paramètres → API. Ajoutable plus tard dans l'administration.": "Used to show posters and overviews in the catalogue. v3 API key or v4 read access token, from themoviedb.org → Settings → API. Can be added later in the admin page.",
-  "Serveur potarr version {v}": "potarr server version {v}",
   "Sombre": "Dark",
   "Sous 720p": "Below 720p",
   "Spéciaux": "Specials",
@@ -152,7 +151,6 @@
   "Titres par page": "Titles per page",
   "TMDB (facultatif)": "TMDB (optional)",
   "TMDB répond": "TMDB answers",
-  "ton agent : version {v}": "your agent: version {v}",
   "Ton compte a été créé par l'assistant de ton agent potarr.": "Your account was created by your potarr agent's setup wizard.",
   "Tous les potes": "All friends",
   "Tout": "All",
@@ -312,5 +310,13 @@
   "Chercher l'épisode manquant": "Search for the missing episode",
   "Chercher les {n} épisodes manquants": "Search for the {n} missing episodes",
   "déjà dans Sonarr, aucun épisode manquant": "already in Sonarr, no missing episode",
-  "déjà dans Sonarr : recherche lancée pour les épisodes manquants ({a})": "already in Sonarr: searching for the missing episodes ({a})"
+  "déjà dans Sonarr : recherche lancée pour les épisodes manquants ({a})": "already in Sonarr: searching for the missing episodes ({a})",
+  "Informations": "About",
+  "Nouveautés": "What's new",
+  "Code source": "Source code",
+  "Soutenir le projet": "Support the project",
+  "potarr est gratuit. S'il te rend service, tu peux offrir un café à son auteur.": "potarr is free. If it helps you, you can buy its author a coffee.",
+  "Version du serveur": "Server version",
+  "Version de ton agent": "Your agent's version",
+  "Invitations": "Invites"
 }

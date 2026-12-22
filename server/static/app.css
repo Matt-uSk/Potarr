@@ -153,3 +153,10 @@ details.season > .list { margin-bottom: .75rem; }
 .links:empty { display: none; }
 .linkbtn { display: inline-flex; align-items: center; min-height: 34px; padding: .25rem .75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--ink); font-size: .875rem; text-decoration: none; }
 .linkbtn:hover { border-color: var(--teal); color: var(--teal); }
+
+/* Onglets de réglages */
+.tabs { display: flex; flex-wrap: wrap; gap: 0 .25rem; margin: 0 0 1rem; border-bottom: 1px solid var(--line); }
+.tabs button { flex: none; background: none; border: 0; border-radius: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--muted); padding: .5rem .75rem; min-height: 40px; cursor: pointer; font: inherit; font-size: .925rem; }
+.tabs button:hover { color: var(--ink); }
+.tabs button.active { color: var(--ink); border-bottom-color: var(--teal); }
+[data-tab][hidden], #savebar[hidden] { display: none; }

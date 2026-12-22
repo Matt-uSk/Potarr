@@ -209,15 +209,41 @@ function setupWizard() {
 
 /* ---------------------------------------------------------------- vues */
 const views = {};
-function show(name) {
-  if (!views[name] || (name === "admin" && !ME?.user?.is_admin)) name = "catalog";
-  location.hash = name;
+function show(path) {
+  let name = path.split("/")[0];
+  if (!views[name] || (name === "admin" && !ME?.user?.is_admin)) name = path = "catalog";
+  location.hash = path;
   nav.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
   app.classList.toggle("wide", name === "catalog");
   app.innerHTML = `<p class="muted">${t("Chargement…")}</p>`;
   views[name]().catch((e) => { if (e.setup || e.raw === "Non authentifié") boot(); else app.innerHTML = `<p class="err">${esc(e.message)}</p>`; });
 }
 nav.querySelectorAll("[data-view]").forEach((b) => (b.onclick = () => show(b.dataset.view)));
+
+/* Onglets d'une page : chaque section porte data-tab ; l'adresse (#page/onglet) garde le choix au rechargement. */
+const tabBar = (list) => `<nav class="tabs">${list.map(([id, label]) => `<button data-tabgo="${id}">${label}</button>`).join("")}</nav>`;
+function bindTabs(page, onTab) {
+  const btns = [...app.querySelectorAll("[data-tabgo]")];
+  const go = (id) => {
+    if (!btns.some((b) => b.dataset.tabgo === id)) id = btns[0].dataset.tabgo;
+    btns.forEach((b) => { const on = b.dataset.tabgo === id; b.classList.toggle("active", on); if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+    app.querySelectorAll("[data-tab]").forEach((x) => (x.hidden = x.dataset.tab !== id));
+    history.replaceState(null, "", `#${page}/${id}`);
+    if (onTab) onTab(id);
+  };
+  btns.forEach((b) => (b.onclick = () => go(b.dataset.tabgo)));
+  go(location.hash.slice(1).split("/")[1]);
+}
+const REPO = "https://github.com/Matt-uSk/potarr";
+const infoCard = (versions) => {
+  const link = (label, url, text) => `<li><span>${label}</span><a href="${url}" target="_blank" rel="noopener">${text} ↗</a></li>`;
+  return `<section class="card" data-tab="info" id="info"><h2>${t("Informations")}</h2><ul class="list">
+    ${versions.map(([label, v]) => `<li><span>${label}</span><span class="ver">v${esc(v || "?")}</span></li>`).join("")}
+    ${link(t("Nouveautés"), `${REPO}/blob/main/CHANGELOG.md`, "Changelog")}
+    ${link(t("Code source"), REPO, "GitHub")}
+    ${link(t("Soutenir le projet"), "https://ko-fi.com/mattusk", "Ko-fi")}</ul>
+    <p class="small muted">${t("potarr est gratuit. S'il te rend service, tu peux offrir un café à son auteur.")}</p></section>`;
+};
 
 /* Catalogue */
 const PAGE_SIZES = [24, 48, 96, 200, 0];  // 0 = tout
@@ -498,7 +524,8 @@ views.account = async () => {
   const fresh = a.agent.seen_at && Date.now() / 1000 - a.agent.seen_at < 900;
   app.innerHTML = `
     <h1>${esc(a.username)}</h1>
-    <section class="card">
+    ${tabBar([["arr", "Radarr / Sonarr"], ["agent", t("Mon agent")], ["prefs", t("Préférences")], ["password", t("Mot de passe")], ["info", t("Informations")]])}
+    <section class="card" data-tab="arr">
       <h2>${t("Brancher Radarr et Sonarr")}</h2>
       <p class="muted small">${t("Radarr / Sonarr → Réglages → Indexeurs → + → Torznab. Tes potes y apparaîtront à côté de tes trackers. Le client de téléchargement reste ton qBittorrent habituel.")}</p>
       <label>URL</label>
@@ -507,7 +534,7 @@ views.account = async () => {
       <div class="keybox"><span class="mono" id="tzk">${esc(a.torznab.api_key)}</span><button class="sm" data-copy="${esc(a.torznab.api_key)}">${t("Copier")}</button></div>
       <div class="row tight"><button class="sm" id="rot">${t("Régénérer la clé")}</button><span class="small muted">${t("L'ancienne cessera de fonctionner dans Radarr et Sonarr.")}</span></div>
     </section>
-    <section class="card">
+    <section class="card" data-tab="agent">
       <div class="row between tight"><h2 style="margin:0">${t("Mon agent")}</h2>${a.agent.registered ? `<span class="pill ${fresh ? "on" : "off"}">${fresh ? t("en ligne") : t("hors ligne")}</span>` : `<span class="pill">${t("aucun")}</span>`}</div>
       ${a.agent.registered ? `
         <p class="meta" style="margin-top:.5rem">${esc(a.agent.name || "")} · ${t("version {v}", { v: esc(a.agent.version || "?") })} · ${t("vu {when}", { when: ago(a.agent.seen_at) })}${a.agent.url ? ` · <a href="${esc(a.agent.url)}" target="_blank" rel="noopener">${t("ouvrir l'agent ↗")}</a>` : ""}</p>
@@ -516,13 +543,13 @@ views.account = async () => {
         ${(s.errors || []).map((e) => `<p class="small err">${esc(tm(e))}</p>`).join("")}`
       : `<p class="muted small">${t("Ce compte n'a pas d'agent.")}${a.is_admin ? " " + t("Pour partager ta bibliothèque toi aussi : installe l'agent, et à l'étape Serveur de son assistant <b>laisse le code d'invitation vide</b> puis mets ton identifiant et ton mot de passe admin. L'agent se rattache à ce compte.") : ""}</p>`}
     </section>
-    <section class="card">
+    <section class="card" data-tab="prefs">
       <h2>${t("Préférences")}</h2>
       <label>${t("Langue")}<select id="lang">${langOptions()}</select></label>
       <p class="small muted">${t("Enregistrée sur ton compte. Une langue manque ? Les traductions sont de simples fichiers, voir le dépôt GitHub.")}</p>
       <label class="check"><input type="checkbox" id="show-recent" ${ME?.user?.show_recent === false ? "" : "checked"}> ${t("Afficher « Ajoutés récemment » en haut du catalogue")}</label>
     </section>
-    <section class="card">
+    <section class="card" data-tab="password">
       <h2>${t("Mot de passe")}</h2>
       <div class="grid2">
         <label>${t("Actuel")}<input id="pw0" type="password" autocomplete="current-password"></label>
@@ -531,7 +558,7 @@ views.account = async () => {
       <p class="err" id="pwe"></p>
       <button class="sm" id="pwgo">${t("Changer le mot de passe")}</button>
     </section>
-    <p class="small muted">${t("Serveur potarr version {v}", { v: esc(ME?.version || "?") })}${a.agent.version ? " · " + t("ton agent : version {v}", { v: esc(a.agent.version) }) : ""}</p>`;
+    ${infoCard([[t("Version du serveur"), ME?.version], ...(a.agent.version ? [[t("Version de ton agent"), a.agent.version]] : [])])}`;
   $("#show-recent").onchange = async (e) => {
     const on = e.target.checked;
     try { await api("/api/account/prefs", { method: "POST", body: { show_recent: on } }); ME.user.show_recent = on; }
@@ -540,12 +567,13 @@ views.account = async () => {
   $("#lang").onchange = async (e) => {
     await setLang(e.target.value);
     await api("/api/account/lang", { method: "POST", body: { lang: e.target.value } }).catch(() => {});
-    show("account");
+    show("account/prefs");
   };
+  bindTabs("account");
   bindCopy();
   $("#rot").onclick = async () => {
     if (!confirm(t("Régénérer la clé ? Il faudra la recopier dans Radarr et Sonarr."))) return;
-    await api("/api/account/rotate-torznab", { method: "POST" }); show("account");
+    await api("/api/account/rotate-torznab", { method: "POST" }); show("account/arr");
   };
   $("#pwgo").onclick = async () => {
     $("#pwe").textContent = "";
@@ -575,9 +603,10 @@ views.admin = async () => {
       ${i.used_by_name ? "" : `<div class="row tight"><button class="sm" data-copy="${esc(i.code)}">${t("Copier")}</button><button class="sm danger" data-rev="${esc(i.code)}">${t("Révoquer")}</button></div>`}</li>`;
   };
   app.innerHTML = `
-    <h1>${t("Administration")} <span class="ver">v${esc(ME?.version || "?")}</span></h1>
+    <h1>${t("Administration")}</h1>
     ${d.settings.proxy_untrusted ? `<section class="card"><p class="warn" style="margin:0">${t("Le serveur est derrière un reverse proxy, mais TRUSTED_PROXIES vaut 0 : tous tes potes sont vus avec l'adresse du proxy, et les téléchargements entre eux échoueront. Mets TRUSTED_PROXIES=1 dans le docker-compose.yml, puis relance.")}</p></section>` : ""}
-    <section class="card">
+    ${tabBar([["invites", t("Invitations")], ["members", t("Membres")], ["settings", t("Réglages")], ["info", t("Informations")]])}
+    <section class="card" data-tab="invites">
       <h2>${t("Inviter un pote")}</h2>
       <p class="muted small">${t("Un code sert une seule fois. Ton pote le saisit dans l'assistant de son agent, avec l'adresse {url}.", { url: `<span class="mono">${esc(d.settings.public_url)}</span>` })}</p>
       <div class="grid2">
@@ -587,13 +616,13 @@ views.admin = async () => {
       <button class="primary" id="inv-go">${t("Créer un code")}</button>
       <ul class="list" style="margin-top:1rem" id="inv-list">${d.invites.length ? d.invites.map(inviteRow).join("") : `<li class="muted">${t("Aucun code.")}</li>`}</ul>
     </section>
-    <section class="card">
+    <section class="card" data-tab="members">
       <h2>${t("Membres")}</h2>
       <div class="scroll"><table><thead><tr><th>${t("Membre")}</th><th>Agent</th><th>${t("Fichiers")}</th><th></th></tr></thead>
         <tbody id="users">${d.users.map(userRow).join("")}</tbody></table></div>
       <p class="small muted" style="margin-top:.75rem">${t("Tracker : {torrents} torrents, {swarms} essaims actifs, {peers} pairs.", { torrents: d.tracker.torrents, swarms: d.tracker.swarms, peers: d.tracker.peers })} ${t("Suspendre coupe immédiatement l'indexer et le tracker pour ce membre ; ce qu'il a déjà téléchargé reste chez lui.")}</p>
     </section>
-    <section class="card">
+    <section class="card" data-tab="settings">
       <h2>${t("Réglages")}</h2>
       <div class="grid2">
         <label>${t("Adresse publique")}<input id="s-url" value="${esc(d.settings.public_url)}"></label>
@@ -605,24 +634,26 @@ views.admin = async () => {
       <p class="small muted">${t("L'IP publique sert à présenter les qBittorrent du réseau du serveur (le tien) à tes potes : sans elle, ils ne verraient que ton adresse locale.")} ${d.settings.wan_effective ? "" : `<span class="warn">${t("Inconnue pour l'instant : tes potes ne pourront pas télécharger chez toi.")}</span>`}</p>
       <p class="err" id="s-e"></p>
       <div class="row tight"><button class="primary" id="s-go">${t("Enregistrer")}</button><button class="sm" id="s-test">${t("Tester TMDB")}</button><button class="sm" id="s-refresh">${t("Rafraîchir les fiches")}</button><span class="small" id="s-res"></span></div>
-    </section>`;
+    </section>
+    ${infoCard([[t("Version du serveur"), ME?.version]])}`;
+  bindTabs("admin");
   bindCopy();
   $("#inv-go").onclick = async () => {
-    await api("/api/admin/invites", { method: "POST", body: { note: $("#inv-note").value, days: +$("#inv-days").value } }); show("admin");
+    await api("/api/admin/invites", { method: "POST", body: { note: $("#inv-note").value, days: +$("#inv-days").value } }); show("admin/invites");
   };
   $("#inv-list").addEventListener("click", async (e) => {
     const c = e.target.dataset.rev;
-    if (c && confirm(t("Révoquer le code {code} ?", { code: c }))) { await api(`/api/admin/invites/${encodeURIComponent(c)}`, { method: "DELETE" }); show("admin"); }
+    if (c && confirm(t("Révoquer le code {code} ?", { code: c }))) { await api(`/api/admin/invites/${encodeURIComponent(c)}`, { method: "DELETE" }); show("admin/invites"); }
   });
   $("#users").onclick = async (e) => {
     const el = e.target;
     if (el.dataset.ban) {
       const banning = el.dataset.state === "1";
       if (banning && !confirm(t("Suspendre ce membre ? Son indexer et son accès au tracker sont coupés immédiatement."))) return;
-      await api(`/api/admin/users/${el.dataset.ban}/ban`, { method: "POST", body: { banned: banning } }); show("admin");
+      await api(`/api/admin/users/${el.dataset.ban}/ban`, { method: "POST", body: { banned: banning } }); show("admin/members");
     }
     if (el.dataset.del && confirm(t("Supprimer {name} ? Son catalogue disparaît du serveur.", { name: el.dataset.name }))) {
-      await api(`/api/admin/users/${el.dataset.del}`, { method: "DELETE" }); show("admin");
+      await api(`/api/admin/users/${el.dataset.del}`, { method: "DELETE" }); show("admin/members");
     }
   };
   $("#s-go").onclick = async () => {
