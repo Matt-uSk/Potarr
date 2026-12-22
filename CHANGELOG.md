@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.3.11
+- Agent, qBittorrent 5.2 et plus : la connexion par utilisateur et mot de passe fonctionne (elle répondait « identifiants refusés » même avec les bons)
+- Agent, qBittorrent récent : le lancement du seed pouvait échouer, car de nouveaux paramètres sont obligatoires
+- Une adresse qui n'est pas celle de qBittorrent est signalée comme telle, au lieu de « identifiants refusés »
+
 ## v0.3.10
 - Une release dont l'agent est éteint, ou dont le qBittorrent est en panne, est annoncée avec 0 source : Radarr et Sonarr en prennent une autre au lieu de rester bloqués à 0 %
 - Fiches : les releases indisponibles sont marquées « hors ligne », avec la dernière fois où l'agent a été vu

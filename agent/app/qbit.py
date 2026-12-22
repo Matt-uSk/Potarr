@@ -50,8 +50,12 @@ class Qbit:
             raise _network_error(exc) from exc
         if r.status_code == 403:
             raise QbitError("qBittorrent a bloqué l'IP après trop d'échecs de connexion")
-        if r.text.strip() != "Ok.":
+        # Réussite : 200 « Ok. » jusqu'à la 5.1, 204 sans contenu depuis la 5.2.
+        # Échec : 200 « Fails. » avant, 401 depuis.
+        if r.status_code == 401 or r.text.strip() == "Fails.":
             raise QbitError("identifiants qBittorrent refusés")
+        if r.status_code != 204 and r.text.strip() != "Ok.":
+            raise QbitError(f"réponse inattendue à cette adresse (HTTP {r.status_code}) : est-ce bien l'interface web de qBittorrent ?")
         self._logged = True
 
     def _req(self, method, path, retry=True, **kw):
@@ -107,10 +111,12 @@ class Qbit:
         data = {
             "savepath": savepath, "category": category, "tags": tag,
             "skip_checking": "true" if skip_checking else "false",
+            "seedMode": "true" if skip_checking else "false",   # nouveau nom depuis l'API 2.16
             "paused": flag, "stopped": flag,          # 4.x / 5.x
             "autoTMM": "false",                       # jamais de déplacement automatique
             "contentLayout": "Original", "root_folder": "true",
             "ratioLimit": "-1", "seedingTimeLimit": "-1", "inactiveSeedingTimeLimit": "-1",
+            "shareLimitAction": "Stop", "shareLimitsMode": "Default",
         }
         r = self._req("POST", "/torrents/add", data=data,
                       files={"torrents": ("potarr.torrent", torrent_bytes, "application/x-bittorrent")})
@@ -129,7 +135,9 @@ class Qbit:
     def unlimited_sharing(self, info_hash):
         self._req("POST", "/torrents/setShareLimits", data={
             "hashes": info_hash, "ratioLimit": "-1", "seedingTimeLimit": "-1",
-            "inactiveSeedingTimeLimit": "-1"})
+            "inactiveSeedingTimeLimit": "-1",
+            # Obligatoires depuis les API 2.12 et 2.15.3, ignorés avant. « Stop » : jamais de suppression.
+            "shareLimitAction": "Stop", "shareLimitsMode": "Default"})
 
     def rename_file(self, info_hash, old, new):
         self._req("POST", "/torrents/renameFile", data={"hash": info_hash, "oldPath": old, "newPath": new})

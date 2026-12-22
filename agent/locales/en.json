@@ -282,5 +282,6 @@
   "Pour mettre à jour, dans le dossier du docker-compose.yml :": "To update, in the folder of your docker-compose.yml:",
   "Boutons « Ouvrir dans Radarr / Sonarr »": "“Open in Radarr / Sonarr” buttons",
   "Adresse de {app}": "{app} address",
-  "Sur les fiches du serveur, pour les titres que tu as déjà. Laisse vide si l'adresse des connexions s'ouvre aussi dans ton navigateur ; remplis si c'est un nom de conteneur ou localhost, ou pour passer par ton adresse publique.": "On the server's title pages, for what you already have. Leave empty if the address used in Connections also opens in your browser; fill it in if that is a container name or localhost, or to use your public address."
+  "Sur les fiches du serveur, pour les titres que tu as déjà. Laisse vide si l'adresse des connexions s'ouvre aussi dans ton navigateur ; remplis si c'est un nom de conteneur ou localhost, ou pour passer par ton adresse publique.": "On the server's title pages, for what you already have. Leave empty if the address used in Connections also opens in your browser; fill it in if that is a container name or localhost, or to use your public address.",
+  "réponse inattendue à cette adresse (HTTP {a}) : est-ce bien l'interface web de qBittorrent ?": "unexpected reply at this address (HTTP {a}): is this really the qBittorrent web interface?"
 }

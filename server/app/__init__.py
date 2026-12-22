@@ -15,7 +15,7 @@ from .ratelimit import Limiter
 from .tmdb import Enricher
 from .tracker import Swarms
 
-VERSION = "0.3.10"
+VERSION = "0.3.11"
 
 
 SECURITY_HEADERS = {

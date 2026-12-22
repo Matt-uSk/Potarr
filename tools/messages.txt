@@ -73,6 +73,7 @@ envoyée
 qBittorrent injoignable (URL ou réseau)
 qBittorrent a bloqué l'IP après trop d'échecs de connexion
 identifiants qBittorrent refusés
+réponse inattendue à cette adresse (HTTP {a}) : est-ce bien l'interface web de qBittorrent ?
 accès refusé par qBittorrent (identifiants ou clé API)
 qBittorrent a refusé le torrent
 le torrent n'est pas apparu dans qBittorrent
