@@ -19,6 +19,7 @@ a, other = new(), new(); login(a); login(other)
 with a.session_transaction() as s: s.pop("fp")
 ok(a.get("/api/account/2fa").get_json() == {"totp": False, "recovery_left": 0}, "session d'avant la mise à jour : toujours valable")
 secret = a.post("/api/account/2fa/start", json={"password": PW}).get_json()["secret"]
+ok(a.post("/api/account/2fa/start", json={"password": PW}).get_json()["secret"] == secret, "recommencer sans valider : même clé, le QR code déjà scanné reste bon")
 rec = a.post("/api/account/2fa/enable", json={"code": now()}).get_json()["recovery"]
 ok(a.get("/api/settings").status_code == 200 and other.get("/api/settings").status_code == 401, "activée : les autres sessions sont fermées")
 raw = open(D + "/settings.json").read(); ok(secret not in raw and rec[0].replace("-", "") not in raw, "secret chiffré et codes hachés sur disque")

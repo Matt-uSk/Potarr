@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.1
+- Clé Radarr/Sonarr régénérée sur le serveur : l'agent reçoit la nouvelle (serveur et agent 0.9.1) et rappelle de la recopier
+- Serveur, Mon compte → Radarr / Sonarr : la passkey du tracker est visible, avec ce à quoi elle sert
+- Agent, Réglages → Sécurité : on voit que sa double authentification est distincte de celle du serveur, et si celle du serveur est active
+- Double authentification : recommencer l'activation sans avoir validé garde la même clé
+
 ## v0.9.0
 - Assistant de l'agent, étape « Fichiers » : la vérification se lance toute seule et se répète, la page passe au vert dès que le docker-compose est corrigé
 - Quand un dossier n'est pas visible, l'agent dit pourquoi (ligne manquante, dossier vide, mauvais dossier, bon fichier sous un autre chemin, droits) au lieu d'afficher un nom de film

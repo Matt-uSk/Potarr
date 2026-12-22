@@ -199,6 +199,9 @@ const totpCard = (on, left, note) => `<section class="card" data-tab="security" 
     ${on ? `<label>${t("Code à 6 chiffres ou code de secours")}<input id="totp-code" autocomplete="one-time-code"></label>` : ""}</div>
     <button class="${on ? "sm" : "primary"}" id="totp-go">${on ? t("Désactiver") : t("Activer")}</button></div>
   <p class="err" id="totp-e"></p></section>`;
+/* Deux protections distinctes : sans le dire, on croit refaire celle du serveur et on écrase son code. */
+const agentTotpNote = (on, server) => `</p><p class="small"><b>${t("Celle-ci protège seulement cet agent.")}</b> ${server === true ? t("Celle du serveur est active, à part, avec un autre code.") : server === false ? t("Celle du serveur est inactive ; elle s'active sur son site.") : t("Le site du serveur a la sienne, avec un autre code.")}
+  ${on || server === false ? "" : t("Dans ton application, ajoute une nouvelle entrée « potarr agent » sans remplacer celle du serveur : il te faudra les deux.")}`;
 function bindTotp(on, refresh) {
   const call = async (step, body, then) => {
     $("#totp-e").textContent = "";
@@ -206,6 +209,7 @@ function bindTotp(on, refresh) {
   };
   const codes = (r) => {
     const all = r.recovery.join("\n");
+    $("#totp .pill").className = "pill on"; $("#totp .pill").textContent = t("active");
     $("#totp-body").innerHTML = `<p><b>${t("C'est activé. Garde ces codes de secours en lieu sûr :")}</b></p>
       <p class="small muted">${t("Chacun remplace une fois ton téléphone si tu le perds. Ils ne seront plus jamais affichés.")}</p>
       <pre class="mono" id="totp-codes" style="line-height:1.7">${esc(all)}</pre>
@@ -213,7 +217,7 @@ function bindTotp(on, refresh) {
     bindCopy(); $("#totp-done").onclick = refresh;
   };
   const scan = (r) => {
-    $("#totp-body").innerHTML = `<p class="small">${t("Scanne ce QR code avec ton application, puis saisis le code affiché.")}</p>
+    $("#totp-body").innerHTML = `<p class="small">${t("Scanne ce QR code avec ton application, puis saisis le code affiché.")} <b>${t("Rien n'est activé tant que ce code n'est pas validé.")}</b></p>
       <img src="${esc(r.qr)}" alt="QR code" style="max-width:220px;width:100%;border-radius:8px">
       <p class="small muted">${t("Impossible de scanner ? Saisis cette clé :")} <span class="mono" id="totp-secret">${esc(r.secret.replace(/(.{4})/g, "$1 ").trim())}</span></p>
       <label>${t("Code à 6 chiffres")}<input id="totp-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></label>
@@ -569,10 +573,12 @@ views.home = async () => {
         <p class="small muted">${t("« Absent de qBittorrent » : le torrent d'origine n'y est plus (supprimé après import, ou fichier ajouté à la main). Seuls ceux-là demandent un vrai calcul.")}</p></details>` : ""}
       <p class="small muted">${s.index.torrents ? t("{torrents} torrents terminés de qBittorrent examinés, {files} fichiers reconnus dans ta bibliothèque.", { torrents: s.index.torrents, files: s.index.files }) : s.index.error ? `<span class="err">${esc(tm(s.index.error))}</span>` : ""}</p>
     </section>
-    <section class="card"><h2>${t("Brancher Radarr et Sonarr")}</h2>
+    <section class="card" id="torznab"><h2>${t("Brancher Radarr et Sonarr")}</h2>
+      ${s.torznab.changed ? `<p class="warn small"><b>${t("La clé ou l'adresse a changé sur le serveur.")}</b> ${t("Recopie celles-ci dans Radarr et Sonarr (ou Prowlarr) : avec les anciennes, ils peuvent ne plus rien trouver chez tes potes.")}</p>` : ""}
       <p class="small muted">${t("Indexeurs → + → Torznab, avec :")}</p>
       <div class="keybox"><span class="mono">${esc(s.torznab.url)}</span><button class="sm" data-copy="${esc(s.torznab.url)}">${t("Copier")}</button></div>
       <div class="keybox"><span class="mono">${esc(s.torznab.api_key)}</span><button class="sm" data-copy="${esc(s.torznab.api_key)}">${t("Copier")}</button></div>
+      <div class="row tight">${s.torznab.changed ? `<button class="sm primary" id="tz-done">${t("C'est fait")}</button>` : ""}<a class="small" href="${esc(s.server.url)}/#account/arr" target="_blank" rel="noopener">${t("Régénérer la clé sur le serveur ↗")}</a></div>
     </section>
     ${s.recent.length ? `<section class="card"><div class="row between tight"><h2 style="margin:0">${t("Demandes récentes")}</h2><a href="#history" data-goto="history">${t("Tout l'historique")}</a></div><ul class="list">${s.recent.map(eventRow).join("")}</ul></section>` : ""}
     ${s.errors.length ? `<section class="card"><h2>${t("Derniers problèmes")}</h2><ul class="list">${s.errors.map((e) => `<li><span class="small err">${esc(tm(e.msg))}</span><span class="meta">${ago(e.at)}</span></li>`).join("")}</ul></section>` : ""}`;
@@ -581,6 +587,7 @@ views.home = async () => {
   $("#recheck").onclick = async (e) => { clearTimeout(timer); e.target.disabled = true; e.target.textContent = t("Test…"); await api("/api/services/check", { method: "POST" }).catch(() => {}); if (location.hash === "#home") views.home(); };
   // Agents installés avant que cette adresse existe : on la renseigne depuis le navigateur.
   if (!s.agent_url) api("/api/settings", { method: "POST", body: { agent_url: location.origin } }).catch(() => {});
+  if ($("#tz-done")) $("#tz-done").onclick = async () => { await api("/api/torznab/done", { method: "POST" }); clearTimeout(timer); views.home(); };
   $("#sync").onclick = async () => { await api("/api/sync", { method: "POST" }); $("#sync").textContent = t("Lancée"); };
   timer = setTimeout(() => { if (location.hash === "#home" || !location.hash) views.home().catch(() => {}); }, 5000);
 };
@@ -677,7 +684,7 @@ views.settings = async () => {
     <section class="card" data-tab="sharing"><h2>${t("Chemins")}</h2>
       <p class="small muted">${t("Seulement si qBittorrent voit tes fichiers sous un autre chemin que l'agent.")}</p>
       <div class="grid2"><label>${t("Chemin côté agent")}<input id="mf" value="${esc(m.from || "")}"></label><label>${t("Chemin côté qBittorrent")}<input id="mt" value="${esc(m.to || "")}"></label></div><div id="mrest">${otherMappings(maps)}</div></section>
-    ${totpCard(sec.totp, sec.recovery_left, t("Elle protège cet agent ; le site du serveur a la sienne, à part."))}
+    ${totpCard(sec.totp, sec.recovery_left, agentTotpNote(sec.totp, status.server_totp))}
     ${infoCard([[t("Version de l'agent"), $("#ver").textContent.slice(1), "agent"]])}
     <div id="savebar"><p class="err" id="e"></p><div class="row"><button class="primary" id="save">${t("Enregistrer")}</button><span id="ok" class="small ok"></span></div></div>`;
   // Les connexions s'enregistrent une par une, après leur test ; un seul bouton vaut pour les autres onglets.

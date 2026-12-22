@@ -67,7 +67,7 @@ class Agent:
             "prepare": {"queue": 0, "current": None, "done": 0, "size": 0, "rate": 0, "exported": 0, "hashed": 0,
                         "packs": 0, "reasons": {}, "priority": 0},
             "index": {"torrents": 0, "built_at": 0, "files": 0, "error": None},
-            "errors": collections.deque(maxlen=20), "seeding": 0, "paths": [],
+            "errors": collections.deque(maxlen=20), "seeding": 0, "paths": [], "server_totp": None,
         }
 
     # ------------------------------------------------------------ clients
@@ -597,6 +597,15 @@ class Agent:
         self.status["services_at"] = int(time.time())
         return res
 
+    def learn(self, reply):
+        """Clé Torznab et 2FA telles que le serveur les connaît (absentes d'un serveur plus ancien)."""
+        if isinstance(reply.get("totp"), bool):
+            self.status["server_totp"] = reply["totp"]
+        tz, mine = reply.get("torznab") or {}, self.cfg()["server"]
+        url, key = str(tz.get("url") or ""), str(tz.get("api_key") or "")
+        if url and key and (url, key) != (mine["torznab_url"], mine["torznab_key"]):
+            self.settings.update({"server": {"torznab_url": url, "torznab_key": key, "torznab_changed": True}})
+
     def _heartbeat_loop(self):
         while True:
             try:
@@ -609,7 +618,7 @@ class Agent:
                     seeding = 0
                 self.status["seeding"] = seeding
                 p = self.status["prepare"]
-                self.server().heartbeat({
+                reply = self.server().heartbeat({
                     "version": self.version, "agent_url": self.cfg().get("agent_url") or None,
                     "seerr_url": self.cfg()["seerr"]["url"] or "",
                     "radarr_url": browser_url(self.cfg(), "radarr"), "sonarr_url": browser_url(self.cfg(), "sonarr"),
@@ -619,6 +628,7 @@ class Agent:
                 })
                 self.status["server"] = True
                 self.status["server_error"] = None
+                self.learn(reply)
             except ServerError as exc:
                 self.status["server"] = False
                 self.status["server_error"] = str(exc)
@@ -626,7 +636,7 @@ class Agent:
                 self.error(f"heartbeat : {exc}")
             time.sleep(60)
 
-    version = "0.9.0"
+    version = "0.9.1"
 
 
 def _complete(t):

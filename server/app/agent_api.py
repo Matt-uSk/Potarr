@@ -164,7 +164,10 @@ def heartbeat():
         (int(time.time()), json.dumps(status), (data.get("version") or "")[:20], url, request.user["id"]),
     )
     history.purge(db.get())
-    return jsonify(ok=True)
+    # L'agent n'a que cette occasion d'apprendre que la clé a été régénérée sur le site.
+    public = (db.setting(db.get(), "public_url") or request.host_url).rstrip("/")
+    return jsonify(ok=True, torznab={"url": f"{public}/torznab", "api_key": request.user["torznab_key"]},
+                   totp=bool(request.user["totp_secret"]))
 
 
 @bp.post("/catalog")

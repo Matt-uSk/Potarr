@@ -310,7 +310,6 @@
   "Recommence depuis le début": "Start again from the beginning",
   "Code incorrect : vérifie aussi que l'heure du téléphone et du serveur est juste": "Wrong code: also check that the clock is right on your phone and on the server",
   "Pour ton propre compte, passe par Mon compte": "For your own account, use My account",
-  "Elle protège cet agent ; le site du serveur a la sienne, à part.": "It protects this agent; the server's site has its own, separately.",
   "Code de double authentification du serveur": "Server two-factor code",
   "Les passkeys demandent que l'adresse publique du serveur soit un nom de domaine en HTTPS": "Passkeys need the server's public address to be a domain name over HTTPS",
   "Demande expirée : réessaie": "Request expired: try again",
@@ -384,5 +383,14 @@
   "Ajoute aussi {add} juste avant, à la fin de la partie gauche.": "Also add {add} just before it, at the end of the left part.",
   "L'agent ne voit pas ce dossier.": "The agent can't see this folder.",
   "accès aux fichiers : {a}": "file access: {a}",
-  "dossier invisible pour l'agent : {a}": "folder not visible to the agent: {a}"
+  "dossier invisible pour l'agent : {a}": "folder not visible to the agent: {a}",
+  "Rien n'est activé tant que ce code n'est pas validé.": "Nothing is enabled until this code is confirmed.",
+  "La clé ou l'adresse a changé sur le serveur.": "The key or the address has changed on the server.",
+  "Recopie celles-ci dans Radarr et Sonarr (ou Prowlarr) : avec les anciennes, ils peuvent ne plus rien trouver chez tes potes.": "Copy these into Radarr and Sonarr (or Prowlarr): with the old ones they may not find anything from your friends.",
+  "Régénérer la clé sur le serveur ↗": "Regenerate the key on the server ↗",
+  "Celle-ci protège seulement cet agent.": "This one only protects this agent.",
+  "Celle du serveur est active, à part, avec un autre code.": "The server's is enabled separately, with a different code.",
+  "Celle du serveur est inactive ; elle s'active sur son site.": "The server's is disabled; you can enable it on its site.",
+  "Le site du serveur a la sienne, avec un autre code.": "The server's site has its own, with a different code.",
+  "Dans ton application, ajoute une nouvelle entrée « potarr agent » sans remplacer celle du serveur : il te faudra les deux.": "In your app, add a new “potarr agent” entry without replacing the server's: you'll need both."
 }

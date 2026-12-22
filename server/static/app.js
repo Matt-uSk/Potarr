@@ -146,6 +146,7 @@ function bindTotp(on, refresh) {
   };
   const codes = (r) => {
     const all = r.recovery.join("\n");
+    $("#totp .pill").className = "pill on"; $("#totp .pill").textContent = t("active");
     $("#totp-body").innerHTML = `<p><b>${t("C'est activé. Garde ces codes de secours en lieu sûr :")}</b></p>
       <p class="small muted">${t("Chacun remplace une fois ton téléphone si tu le perds. Ils ne seront plus jamais affichés.")}</p>
       <pre class="mono" id="totp-codes" style="line-height:1.7">${esc(all)}</pre>
@@ -153,7 +154,7 @@ function bindTotp(on, refresh) {
     bindCopy(); $("#totp-done").onclick = refresh;
   };
   const scan = (r) => {
-    $("#totp-body").innerHTML = `<p class="small">${t("Scanne ce QR code avec ton application, puis saisis le code affiché.")}</p>
+    $("#totp-body").innerHTML = `<p class="small">${t("Scanne ce QR code avec ton application, puis saisis le code affiché.")} <b>${t("Rien n'est activé tant que ce code n'est pas validé.")}</b></p>
       <img src="${esc(r.qr)}" alt="QR code" style="max-width:220px;width:100%;border-radius:8px">
       <p class="small muted">${t("Impossible de scanner ? Saisis cette clé :")} <span class="mono" id="totp-secret">${esc(r.secret.replace(/(.{4})/g, "$1 ").trim())}</span></p>
       <label>${t("Code à 6 chiffres")}<input id="totp-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></label>
@@ -780,9 +781,16 @@ views.account = async () => {
       <p class="muted small">${t("Radarr / Sonarr → Réglages → Indexeurs → + → Torznab. Tes potes y apparaîtront à côté de tes trackers. Le client de téléchargement reste ton qBittorrent habituel.")}</p>
       <label>URL</label>
       <div class="keybox"><span class="mono">${esc(a.torznab.url)}</span><button class="sm" data-copy="${esc(a.torznab.url)}">${t("Copier")}</button></div>
-      <label>${t("Clé API (personnelle, ne la partage pas)")}</label>
+      <label>${t("Clé API pour Radarr et Sonarr (personnelle, ne la partage pas)")}</label>
       <div class="keybox"><span class="mono" id="tzk">${esc(a.torznab.api_key)}</span><button class="sm" data-copy="${esc(a.torznab.api_key)}">${t("Copier")}</button></div>
-      <div class="row tight"><button class="sm" id="rot">${t("Régénérer la clé")}</button><span class="small muted">${t("L'ancienne cessera de fonctionner dans Radarr et Sonarr.")}</span></div>
+      <div class="row tight"><button class="sm" id="rot">${t("Régénérer la clé")}</button><span class="small muted">${t("L'ancienne cessera de fonctionner dans Radarr et Sonarr. Les seeds et téléchargements en cours continuent.")}</span></div>
+    </section>
+    <section class="card" data-tab="arr">
+      <h2>${t("Passkey du tracker")}</h2>
+      <p class="muted small">${t("Pour information : tu n'as à la coller nulle part. Elle est inscrite dans chaque torrent potarr que tu reçois et dit au tracker que c'est toi. Ne partage donc ni cette clé, ni tes fichiers .torrent potarr.")}</p>
+      <div class="keybox"><span class="mono" id="tpk">••••••••••••••••</span><button class="sm" id="tpk-show">${t("Afficher")}</button><button class="sm" data-copy="${esc(a.tracker.passkey)}">${t("Copier")}</button></div>
+      <p class="small muted">${t("Adresse du tracker :")} <span class="mono">${esc(a.tracker.announce)}</span></p>
+      <p class="small muted">${t("Rien à voir avec les passkeys de connexion (Face ID, Touch ID…), dans l'onglet Sécurité.")}</p>
     </section>
     <section class="card" data-tab="agent">
       <div class="row between tight"><h2 style="margin:0">${t("Mon agent")}</h2>${a.agent.registered ? `<span class="pill ${fresh ? "on" : "off"}">${fresh ? t("en ligne") : t("hors ligne")}</span>` : `<span class="pill">${t("aucun")}</span>`}</div>
@@ -825,8 +833,9 @@ views.account = async () => {
   bindTotp(a.totp, () => show("account/security"));
   bindPasskeys(() => show("account/security"));
   bindCopy();
+  $("#tpk-show").onclick = () => { $("#tpk").textContent = a.tracker.passkey; $("#tpk-show").remove(); };
   $("#rot").onclick = async () => {
-    if (!confirm(t("Régénérer la clé ? Il faudra la recopier dans Radarr et Sonarr."))) return;
+    if (!confirm(t("Régénérer la clé ? Il faudra la recopier dans Radarr et Sonarr, sinon ils ne trouveront plus rien chez tes potes. Les seeds et téléchargements en cours continuent."))) return;
     await api("/api/account/rotate-torznab", { method: "POST" }); show("account/arr");
   };
   $("#pwgo").onclick = async () => {

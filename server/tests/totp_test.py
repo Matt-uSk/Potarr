@@ -26,6 +26,7 @@ ok(a.post("/api/account/2fa/start", json={"password": "faux"}).status_code == 40
 r = a.post("/api/account/2fa/start", json={"password": PW}).get_json(); secret = r["secret"]
 ok(r["qr"].startswith("data:image/svg+xml") and len(secret) == 32, "QR code et clé fournis")
 ok(login(new()).get_json()["ok"], "pas encore confirmée : la connexion n'est pas bloquée")
+ok(a.post("/api/account/2fa/start", json={"password": PW}).get_json()["secret"] == secret, "recommencer sans valider : même clé, le QR code déjà scanné reste bon")
 ok(a.post("/api/account/2fa/enable", json={"code": "000000"}).status_code == 400, "activation : mauvais code refusé")
 rec = a.post("/api/account/2fa/enable", json={"code": now()}).get_json()["recovery"]
 ok(len(set(rec)) == 8, "8 codes de secours")

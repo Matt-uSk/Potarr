@@ -325,7 +325,8 @@ def totp_start():
     refused = _reauth(request.get_json(silent=True) or {}, False)
     if refused:
         return jsonify(error=refused[0]), refused[1]
-    secret = totp.new_secret()
+    # Recommencer sans avoir validé garde la même clé : un QR code déjà scanné reste bon.
+    secret = ui["totp_pending"] or totp.new_secret()
     current_app.settings.update({"ui": {"totp_pending": secret}})
     return jsonify(ok=True, **totp.enrolment(secret, ui["username"], "potarr agent"))
 
@@ -379,7 +380,9 @@ def status():
     return jsonify(
         version=current_app.version, username=c["server"]["username"],
         server={"url": c["server"]["url"], "ok": st["server"], "error": st["server_error"]},
-        torznab={"url": c["server"]["torznab_url"], "api_key": c["server"]["torznab_key"]},
+        torznab={"url": c["server"]["torznab_url"], "api_key": c["server"]["torznab_key"],
+                 "changed": c["server"]["torznab_changed"]},
+        server_totp=st["server_totp"],
         services=st["services"], service_errors=st["service_errors"], last_sync=st["last_sync"], sync_error=st["sync_error"],
         counts=st["counts"], prepare=st["prepare"], seeding=st["seeding"], index=st["index"],
         hashing=c["hashing"], agent_url=c.get("agent_url") or "", recent=a.history.page(size=8)["items"], errors=list(st["errors"]),
@@ -393,6 +396,14 @@ def history():
     page = request.args.get("page", "1")
     return jsonify(current_app.agent.history.page(request.args.get("kind", ""), request.args.get("failed") == "1",
                                                   int(page) if page.isdecimal() and len(page) < 6 else 1))
+
+
+@bp.post("/api/torznab/done")
+@login_required
+def torznab_done():
+    """La nouvelle clé est recopiée dans Radarr et Sonarr : on arrête de le rappeler."""
+    current_app.settings.update({"server": {"torznab_changed": False}})
+    return jsonify(ok=True)
 
 
 @bp.post("/api/sync")

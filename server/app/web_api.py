@@ -470,6 +470,7 @@ def account():
         totp=bool(u["totp_secret"]), recovery_left=len(json.loads(u["totp_recovery"] or "[]")),
         passkeys=passkeys.listing(u["id"]),
         torznab={"url": f"{public}/torznab", "api_key": u["torznab_key"]},
+        tracker={"announce": f"{public}/announce", "passkey": u["passkey"]},
         agent={"name": u["agent_name"], "version": u["agent_version"], "seen_at": u["agent_seen_at"], "online": core.agent_online(u),
                "status": _status(u), "registered": bool(u["agent_token_hash"]),
                "url": u["agent_url"]},
@@ -520,7 +521,8 @@ def totp_start():
     refused = security.reauth(request.get_json(silent=True) or {}, False)
     if refused:
         return jsonify(error=refused[0]), refused[1]
-    secret = totp.new_secret()
+    # Recommencer sans avoir validé garde la même clé : un QR code déjà scanné reste bon.
+    secret = security.decrypt(request.user["totp_pending"] or "") or totp.new_secret()
     db.get().execute("UPDATE users SET totp_pending=? WHERE id=?", (security.encrypt(secret), request.user["id"]))
     return jsonify(ok=True, **totp.enrolment(secret, request.user["username"], db.setting(db.get(), "server_name") or "potarr"))
 

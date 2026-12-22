@@ -29,7 +29,8 @@ DEFAULTS = {
     "radarr": {"enabled": False, "url": "", "api_key": "", "root_folders": []},
     "sonarr": {"enabled": False, "url": "", "api_key": "", "root_folders": []},
     "qbit": {"url": "", "username": "", "password": "", "api_key": ""},
-    "server": {"url": "", "username": "", "agent_token": "", "torznab_url": "", "torznab_key": ""},
+    "server": {"url": "", "username": "", "agent_token": "", "torznab_url": "", "torznab_key": "",
+               "torznab_changed": False},
     "paths": {"mappings": []},          # [{"from": chemin vu par l'agent, "to": chemin vu par qBit}]
     "seeding": {"idle_days": 7, "category": "potarr", "tag": "potarr"},
     "hashing": {"enabled": True, "max_mbps": 100},
