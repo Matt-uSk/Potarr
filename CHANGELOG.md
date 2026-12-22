@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.11.1
+- Notifications : aide simplifiée pour l'option JSON. Rien ne change dans l'agent
+
 ## v0.11.0
 - Port de qBittorrent : le serveur vérifie qu'il est joignable depuis Internet et l'affiche (Mon compte → Mon agent, accueil de l'agent, Administration). Pour un membre sur le réseau du serveur, l'agent d'un pote fait le test. Agents en 0.11.0
 - Catalogue : filtre « Mieux que ma version », pour ce que tu as déjà mais qu'un pote a en meilleure résolution ; ces releases sont marquées sur la fiche

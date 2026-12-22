@@ -467,7 +467,6 @@
   "port non testé": "port not tested",
   "port ouvert": "port open",
   "Adresse du webhook": "Webhook address",
-  "Autre (JSON : Home Assistant, n8n…)": "Other (JSON: Home Assistant, n8n…)",
   "Ce que j'ai déjà, mais qu'un pote a en meilleure résolution": "What I already have, but a friend has in a higher resolution",
   "Dernier envoi échoué :": "Last message failed:",
   "Enregistré. Un message d'essai est parti : vérifie qu'il est bien arrivé.": "Saved. A test message was sent: check that it arrived.",
@@ -489,7 +488,6 @@
   "Tester et activer": "Test and enable",
   "Un dossier de Radarr ou Sonarr n'est plus visible": "A Radarr or Sonarr folder is no longer visible",
   "Un téléchargement chez un pote est terminé": "A download from a friend has finished",
-  "Une automatisation avec un déclencheur Webhook, joignable depuis le serveur potarr. Elle reçoit event, title, message, user et server.": "An automation with a Webhook trigger, reachable from the potarr server. It receives event, title, message, user and server.",
   "actives": "on",
   "inactives": "off",
   "enregistrée ({host}), laisser vide pour la garder": "saved ({host}), leave empty to keep it",
@@ -514,5 +512,7 @@
   "cette adresse ne répond pas": "this address doesn't respond",
   "cette adresse a répondu HTTP {a}": "this address answered HTTP {a}",
   "Colle l'adresse du webhook": "Paste the webhook address",
-  "Tu es sur le même réseau que le serveur : c'est l'agent d'un pote qui doit faire le test. Aucun n'est en ligne en version 0.11.0 ou plus pour l'instant.": "You're on the same network as the server: a friend's agent has to run the test. None is online with version 0.11.0 or later right now."
+  "Tu es sur le même réseau que le serveur : c'est l'agent d'un pote qui doit faire le test. Aucun n'est en ligne en version 0.11.0 ou plus pour l'instant.": "You're on the same network as the server: a friend's agent has to run the test. None is online with version 0.11.0 or later right now.",
+  "Autre (JSON)": "Other (JSON)",
+  "Toute adresse qui accepte un POST en JSON. Elle reçoit event, title, message, user et server.": "Any address that accepts a JSON POST. It receives event, title, message, user and server."
 }

@@ -1,4 +1,4 @@
-"""Notifications par webhook, au choix de chaque membre : Discord, ntfy, ou JSON (Home Assistant, n8n…).
+"""Notifications par webhook, au choix de chaque membre : Discord, ntfy, ou JSON.
 
 Seuls les changements sont envoyés : une fois quand ça casse, une fois quand ça revient.
 """

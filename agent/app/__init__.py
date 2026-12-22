@@ -7,7 +7,7 @@ from .config import Settings, State, secret_key
 from .ratelimit import Limiter
 from .worker import Agent
 
-VERSION = "0.11.0"
+VERSION = "0.11.1"
 
 SECURITY_HEADERS = {
     # Aucun script hors des fichiers de l'app : un titre, un nom de release ou une

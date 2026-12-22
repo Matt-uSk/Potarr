@@ -790,11 +790,11 @@ const EVENT_LABELS = [["offline", N_("Mon agent est hors ligne depuis plus d'une
 const notifyCard = (n, admin) => `<section class="card" data-tab="notify" id="notify"><div class="row between tight"><h2 style="margin:0">${t("Notifications")}</h2><span class="pill ${n.on ? "on" : ""}">${n.on ? t("actives") : t("inactives")}</span></div>
   <p class="small muted" style="margin-top:.5rem">${t("potarr envoie un message à l'adresse de ton choix, une fois quand un problème arrive et une fois quand il est réglé.")}</p>
   <label>${t("Adresse du webhook")}<input id="n-url" type="password" autocomplete="off" placeholder="${n.on ? esc(t("enregistrée ({host}), laisser vide pour la garder", { host: n.host })) : "https://"}"></label>
-  <label>${t("Service")}<select id="n-kind"><option value="discord">Discord</option><option value="ntfy">ntfy</option><option value="json">${t("Autre (JSON : Home Assistant, n8n…)")}</option></select></label>
+  <label>${t("Service")}<select id="n-kind"><option value="discord">Discord</option><option value="ntfy">ntfy</option><option value="json">${t("Autre (JSON)")}</option></select></label>
   <details class="small"><summary>${t("Où trouver cette adresse ?")}</summary>
     <p><b>Discord</b> : ${t("Paramètres du salon → Intégrations → Webhooks → Nouveau webhook → Copier l'URL.")}</p>
     <p><b>ntfy</b> : ${t("L'adresse de ton sujet, par exemple https://ntfy.sh/un-nom-difficile-a-deviner.")}</p>
-    <p><b>Home Assistant</b> : ${t("Une automatisation avec un déclencheur Webhook, joignable depuis le serveur potarr. Elle reçoit event, title, message, user et server.")}</p>
+    <p><b>${t("Autre (JSON)")}</b> : ${t("Toute adresse qui accepte un POST en JSON. Elle reçoit event, title, message, user et server.")}</p>
     ${admin ? "" : `<p class="muted">${t("L'adresse doit être joignable depuis Internet : une adresse locale est refusée.")}</p>`}</details>
   <p style="margin-bottom:.3rem"><b>${t("Me prévenir quand…")}</b></p>
   ${EVENT_LABELS.map(([k, l]) => `<label class="check"><input type="checkbox" data-ev="${k}" ${n.events.includes(k) ? "checked" : ""}> ${t(l)}</label>`).join("")}
