@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.1
+- Fiche d'un film qu'un pote en ligne peut envoyer : « Télécharger cette release chez les potes » devient le bouton principal, et « Ajouter à Radarr » devient « Laisser Radarr choisir »
+- Explications raccourcies en bas des fiches
+
 ## v0.6.0
 - Fiches : bouton « Télécharger cette release », qui prend exactement la version d'un pote. L'agent ajoute le titre si besoin et fait télécharger la release par Radarr ou Sonarr, qui l'importe donc normalement
 - Si Radarr ou Sonarr ne la trouve pas dans ses indexeurs, l'agent la dépose dans qBittorrent, dans la catégorie qu'il surveille

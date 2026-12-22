@@ -520,7 +520,7 @@ views.catalog = async () => {
 };
 
 const offPill = (rels) => { const seen = Math.max(...rels.map((r) => r.seen_at || 0)); return `<span class="pill off">${t("hors ligne")}${seen ? " · " + t("vu {when}", { when: ago(seen) }) : ""}</span>`; };
-const grabBtn = (r, d) => !d.can_grab || r.mine ? "" : `<button class="sm" data-grab="${esc(r.info_hash || "")}" ${r.online && r.ready ? "" : "disabled"}>${t("Télécharger cette release")}</button>`;
+const grabBtn = (r, d) => !d.can_grab || r.mine ? "" : `<button class="sm ${d.kind === "movie" && r.online && r.ready ? "primary" : ""}" data-grab="${esc(r.info_hash || "")}" ${r.online && r.ready ? "" : "disabled"}>${t("Télécharger cette release chez les potes")}</button>`;
 const relRow = (r, d) => { const kind = d.kind; return `
   <li><div style="flex:1;min-width:14rem">
       <div class="rel">${kind === "episode" ? `<b>${r.pack ? `Pack S${String(r.season).padStart(2, "0")}` : epLabel(r.season, r.episodes)}</b> · ` : ""}${esc(r.release_name)}</div>
@@ -568,8 +568,11 @@ async function detail(it) {
   }
   const lacking = [...missing.values()].reduce((a, x) => a + x.size, 0), lackSeasons = [...missing.keys()].filter((n) => n >= 0);
   const allMine = series ? owned && !lacking : d.releases.some((r) => r.mine);
+  // Film qu'un pote peut envoyer tout de suite : le bouton de sa release passe devant.
+  const direct = d.can_grab && d.releases.some((r) => !r.mine && r.online && r.ready);
   const mainButton = allMine ? `<span class="pill">${t("déjà chez toi")}</span>`
     : owned ? `<span class="pill">${t("déjà chez toi, en partie")}</span>${lackSeasons.length ? `<button class="primary" id="req-all">${tn(lacking, "Chercher l'épisode manquant", "Chercher les {n} épisodes manquants")}</button>` : ""}`
+    : !series && direct ? `<button id="req-all">${t("Laisser {app} choisir", { app: target })}</button>`
     : `<button class="primary" id="req-all">${series ? t("Ajouter toute la série à {app}", { app: target }) : t("Ajouter à {app}", { app: target })}</button>`;
   const offline = !allMine && d.releases.length && !d.releases.some((r) => r.online && !r.mine);
   const ext = (url, label, id = "") => `<a class="linkbtn" ${id} href="${esc(url)}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`;
@@ -597,8 +600,8 @@ async function detail(it) {
         <section class="card">
           <h2>${series ? t("Saisons disponibles") : t("Releases disponibles")}</h2>
           ${body}
-          ${d.can_grab ? (d.releases.some((r) => !r.mine) ? `<p class="small muted" style="margin-top:.75rem">${t("« Télécharger cette release » prend exactement celle-là, même si ton profil de qualité la refuserait. {app} l'importe à la fin.", { app: target })}</p>` : "") : d.can_request ? `<p class="small warn" style="margin-top:.75rem">${t("Mets ton agent à jour (0.6.0 ou plus) pour choisir une release")}</p>` : ""}
-          ${d.can_request && !allMine ? `<p class="small muted" style="margin-top:.75rem">${t("« Ajouter à {app} » passe par ton agent : il ajoute le titre à ton {app} (ou à Seerr si tu l'as choisi dans l'agent) et lance la recherche, qui trouvera les releases de tes potes via potarr.", { app: target })}</p>` : ""}
+          ${!d.can_request || allMine ? "" : !d.can_grab ? `<p class="small warn" style="margin-top:.75rem">${t("Mets ton agent à jour (0.6.0 ou plus) pour choisir une release")}</p>`
+            : direct ? `<p class="small muted" style="margin-top:.75rem">${series ? t("Le téléchargement chez les potes prend exactement cette version. « Ajouter » laisse {app} choisir selon ton profil, sur tous tes trackers.", { app: target }) : t("Le téléchargement chez les potes prend exactement cette version. « Laisser {app} choisir » suit ton profil, sur tous tes trackers.", { app: target })}</p>` : ""}
         </section>
       </div>
     </section>`;

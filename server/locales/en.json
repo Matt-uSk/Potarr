@@ -177,7 +177,6 @@
   "{n} titres": "{n} titles",
   "{n} épisode": "{n} episode",
   "{n} épisodes": "{n} episodes",
-  "« Ajouter à {app} » passe par ton agent : il ajoute le titre à ton {app} (ou à Seerr si tu l'as choisi dans l'agent) et lance la recherche, qui trouvera les releases de tes potes via potarr.": "“Add to {app}” goes through your agent: it adds the title to your {app} (or to Seerr if you chose that in the agent) and starts a search, which will find your friends' releases through potarr.",
   "à l'instant": "just now",
   "échec": "failed",
   "absent de qBittorrent": "not in qBittorrent",
@@ -391,8 +390,10 @@
   "envoyée à qBittorrent, catégorie {a} : {b} l'importera à la fin ({c})": "sent to qBittorrent, category {a}: {b} will import it at the end ({c})",
   "absente de ses indexeurs": "not found in its indexers",
   "série ajoutée, mais Sonarr n'a pas encore chargé ses épisodes : réessaie dans un instant": "series added, but Sonarr hasn't loaded its episodes yet: try again in a moment",
-  "Télécharger cette release": "Download this release",
   "Réessayer": "Try again",
-  "« Télécharger cette release » prend exactement celle-là, même si ton profil de qualité la refuserait. {app} l'importe à la fin.": "“Download this release” takes exactly that one, even if your quality profile would refuse it. {app} imports it at the end.",
-  "Téléchargement : {a}": "Download: {a}"
+  "Téléchargement : {a}": "Download: {a}",
+  "Télécharger cette release chez les potes": "Download this release from friends",
+  "Laisser {app} choisir": "Let {app} choose",
+  "Le téléchargement chez les potes prend exactement cette version. « Ajouter » laisse {app} choisir selon ton profil, sur tous tes trackers.": "Downloading from friends takes exactly this version. “Add” lets {app} choose according to your profile, across all your trackers.",
+  "Le téléchargement chez les potes prend exactement cette version. « Laisser {app} choisir » suit ton profil, sur tous tes trackers.": "Downloading from friends takes exactly this version. “Let {app} choose” follows your profile, across all your trackers."
 }
