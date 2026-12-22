@@ -66,6 +66,7 @@ def _clean_item(raw: dict) -> dict:
         "source_hash": src,
         "group_key": group_key(release, size),
         "slug": text(raw.get("slug"), 200) or None,
+        "rt": rt if (rt := as_int(raw.get("rt"))) and 0 < rt <= 100 else None,
         "added_at": str(raw.get("added") or "")[:40] or None,
     }
 
@@ -89,10 +90,10 @@ def ingest_catalog(conn, user_id: int, raw_items: list, full: bool = True) -> di
             conn.execute(
                 """INSERT INTO items(user_id, local_id, kind, title, year, tmdb_id, tvdb_id, imdb_id,
                      season, episodes, release_name, size, quality, resolution, languages,
-                     source_hash, group_key, slug, added_at, updated_at)
+                     source_hash, group_key, slug, rt, added_at, updated_at)
                    VALUES(:uid,:local_id,:kind,:title,:year,:tmdb_id,:tvdb_id,:imdb_id,:season,
                      :episodes,:release_name,:size,:quality,:resolution,:languages,:source_hash,
-                     :group_key,:slug,:added_at,:now)
+                     :group_key,:slug,:rt,:added_at,:now)
                    ON CONFLICT(user_id, local_id) DO UPDATE SET
                      kind=excluded.kind, title=excluded.title, year=excluded.year,
                      tmdb_id=excluded.tmdb_id, tvdb_id=excluded.tvdb_id, imdb_id=excluded.imdb_id,
@@ -102,7 +103,7 @@ def ingest_catalog(conn, user_id: int, raw_items: list, full: bool = True) -> di
                      release_name=excluded.release_name, size=excluded.size,
                      quality=excluded.quality, resolution=excluded.resolution,
                      languages=excluded.languages, source_hash=excluded.source_hash,
-                     group_key=excluded.group_key, slug=excluded.slug, added_at=excluded.added_at,
+                     group_key=excluded.group_key, slug=excluded.slug, rt=excluded.rt, added_at=excluded.added_at,
                      updated_at=excluded.updated_at""",
                 {**it, "uid": user_id, "now": now},
             )

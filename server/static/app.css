@@ -59,7 +59,7 @@ button.sm { padding: .35rem .7rem; font-size: .85rem; min-height: 34px; }
 
 .detail { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 1.5rem; }
 .detail .img { aspect-ratio: 2 / 3; border-radius: 8px; background: var(--panel-2); background-size: cover; background-position: center; }
-@media (max-width: 640px) { .detail { grid-template-columns: 1fr; } .detail .img { max-width: 180px; } }
+@media (max-width: 640px) { .detail { grid-template-columns: minmax(0, 1fr); } .detail .img { max-width: 180px; } }
 
 .list { list-style: none; padding: 0; margin: 0; }
 .list li { display: flex; justify-content: space-between; gap: 1rem; align-items: center; padding: .75rem 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
@@ -169,3 +169,23 @@ details.season > .list { margin-bottom: .75rem; }
 /* Filtres de l'historique : côte à côte, pas sur toute la largeur */
 .filters select { width: auto; }
 .filters { margin-bottom: .75rem; align-items: center; }
+
+/* Notes, lecteur, casting */
+.tile .badge.note { left: auto; right: .4rem; top: auto; bottom: .4rem; color: var(--amber); }
+.notes { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin: 0 0 .75rem; color: var(--muted); }
+.notes b { color: var(--ink); }
+#player iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 8px; background: #000; display: block; }
+#player p { margin: .4rem 0 1rem; }
+button.linkbtn { font: inherit; font-size: .875rem; cursor: pointer; }
+#cast { margin-top: 1.5rem; min-width: 0; }
+.person { flex: 0 0 104px; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: .15rem; background: none; border: 0; padding: 0; text-align: left; color: var(--ink); font: inherit; cursor: pointer; min-height: 0; scroll-snap-align: start; }
+.face { position: relative; aspect-ratio: 2 / 3; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); display: flex; align-items: center; justify-content: center; overflow: hidden; color: var(--muted); font-size: 1.5rem; }
+.face img { width: 100%; height: 100%; object-fit: cover; }
+.person:hover .face { border-color: var(--teal); }
+.person .t { font-weight: 600; font-size: .82rem; line-height: 1.25; margin-top: .3rem; }
+.person .s { color: var(--muted); font-size: .75rem; line-height: 1.3; overflow-wrap: anywhere; }
+.person .s.more { color: var(--teal); }
+.who { display: flex; gap: 1.25rem; align-items: center; margin: 1rem 0 1.5rem; }
+.who .face { flex: 0 0 110px; }
+.who h1 { margin: 0 0 .25rem; }
+.strip.cast { grid-auto-columns: 104px; }

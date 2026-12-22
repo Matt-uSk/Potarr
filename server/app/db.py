@@ -153,6 +153,22 @@ CREATE TABLE IF NOT EXISTS transfer_sources (
   PRIMARY KEY(transfer_id, user_id)
 );
 
+-- Casting (TMDB)
+CREATE TABLE IF NOT EXISTS people (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  photo TEXT
+);
+CREATE TABLE IF NOT EXISTS credits (
+  kind TEXT NOT NULL,
+  ext_id TEXT NOT NULL,
+  person_id INTEGER NOT NULL,
+  role TEXT,
+  position INTEGER NOT NULL,
+  PRIMARY KEY (kind, ext_id, person_id)
+);
+CREATE INDEX IF NOT EXISTS credits_person ON credits(person_id);
+
 CREATE TABLE IF NOT EXISTS meta (
   kind TEXT NOT NULL,
   ext_id TEXT NOT NULL,
@@ -184,9 +200,10 @@ MIGRATIONS = {
               "radarr_url": "TEXT", "sonarr_url": "TEXT", "totp_secret": "TEXT", "totp_pending": "TEXT",
               "totp_recovery": "TEXT", "totp_last": "INTEGER NOT NULL DEFAULT 0",
               "webauthn_id": "TEXT", "session_salt": "TEXT"},
-    "items": {"priority_at": "INTEGER", "slug": "TEXT"},
+    "items": {"priority_at": "INTEGER", "slug": "TEXT", "rt": "INTEGER"},
     "requests": {"info_hash": "TEXT"},  # une release précise, au lieu du titre
-    "meta": {"trailer": "TEXT"},  # NULL = pas encore cherchée, "" = aucune
+    "meta": {"trailer": "TEXT",  # NULL = pas encore cherchée, "" = aucune
+             "rating": "REAL", "votes": "INTEGER", "v": "INTEGER NOT NULL DEFAULT 0"},  # v : voir tmdb.VERSION
 }
 
 

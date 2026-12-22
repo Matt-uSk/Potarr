@@ -333,6 +333,7 @@ def movies(client, roots):
         out.append({
             "id": f"radarr-{f['id']}", "kind": "movie", "title": m.get("title"), "year": m.get("year"),
             "tmdb_id": m.get("tmdbId"), "imdb_id": m.get("imdbId"),
+            "rt": int(((m.get("ratings") or {}).get("rottenTomatoes") or {}).get("value") or 0) or None,
             "release_name": release, "size": f.get("size", 0), "quality": _quality(f),
             "languages": _langs(f), "source_hash": _hash(rec), "added": f.get("dateAdded"),
             "_path": f.get("path"),

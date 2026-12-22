@@ -16,14 +16,14 @@ from .ratelimit import Limiter
 from .tmdb import Enricher
 from .tracker import Swarms
 
-VERSION = "0.7.0"
+VERSION = "0.8.0"
 
 
 SECURITY_HEADERS = {
     # Aucun script hors des fichiers de l'app : un titre, un nom de release ou une
     # traduction piégés ne peuvent rien exécuter.
     "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-                               "img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; "
+                               "img-src 'self' data:; frame-src https://www.youtube-nocookie.com; object-src 'none'; base-uri 'none'; form-action 'self'; "
                                "frame-ancestors 'none'",
     "X-Frame-Options": "DENY",
     "X-Content-Type-Options": "nosniff",

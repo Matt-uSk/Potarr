@@ -33,6 +33,16 @@ def poster(name):
     return send_from_directory(tmdb.POSTER_DIR, name, max_age=30 * 86400)
 
 
+@bp.get("/people/<int:pid>.jpg")
+@security.login_required
+def portrait(pid):
+    row = db.get().execute("SELECT photo FROM people WHERE id=?", (pid,)).fetchone()
+    path = tmdb.photo_file(pid, row["photo"]) if row and row["photo"] else None
+    if not path:
+        return "", 404
+    return send_from_directory(tmdb.PEOPLE_DIR, f"{pid}.jpg", max_age=30 * 86400)
+
+
 @bp.get("/api/update")
 @security.login_required
 def update():
@@ -175,7 +185,7 @@ def catalog():
                    GROUP_CONCAT(DISTINCT u.username) AS members,
                    MAX(CASE WHEN i.user_id=:me THEN 1 ELSE 0 END) AS mine,
                    SUM(CASE WHEN i.torrent_id IS NOT NULL THEN 1 ELSE 0 END) AS ready,
-                   MAX(i.resolution) AS best, MAX(i.added_at) AS added
+                   MAX(i.resolution) AS best, MAX(i.added_at) AS added, MAX(i.rt) AS rt
             FROM items i JOIN users u ON u.id=i.user_id
             WHERE {' AND '.join(where)}
             GROUP BY i.kind, COALESCE(i.tmdb_id, -1), COALESCE(i.tvdb_id, -1),
@@ -208,7 +218,7 @@ def catalog():
             "files": r["files"], "holders": r["holders"], "ready": r["ready"], "best": r["best"] or 0,
             "added": r["added"], "size": sizes.get((r["kind"], r["tmdb_id"], r["tvdb_id"],
                                None if r["tmdb_id"] or r["tvdb_id"] else r["title"]), 0),
-            "mine": bool(r["mine"]),
+            "mine": bool(r["mine"]), "rating": m.get("rating"), "votes": m.get("votes") or 0, "rt": r["rt"],
             "members": sorted((r["members"] or "").split(","), key=str.lower) if r["members"] else [],
         })
     return jsonify(items=out, total=len(out), posters_pending=current_app.enricher.pending_count)
@@ -238,7 +248,7 @@ def title():
     col, val = ("tmdb_id", tmdb_id) if tmdb_id else ("tvdb_id", tvdb_id)
     rows = conn.execute(
         f"""SELECT i.title, i.year, i.release_name, i.size, i.quality, i.resolution, i.languages, i.season, i.episodes,
-                   i.torrent_id, i.tvdb_id, i.tmdb_id, i.slug, t.info_hash, t.name AS tname, t.files AS tfiles, t.size AS tsize,
+                   i.torrent_id, i.tvdb_id, i.tmdb_id, i.slug, i.rt, t.info_hash, t.name AS tname, t.files AS tfiles, t.size AS tsize,
                    u.username, u.agent_seen_at, i.user_id
             FROM items i JOIN users u ON u.id=i.user_id LEFT JOIN torrents t ON t.id=i.torrent_id
             WHERE u.banned=0 AND i.kind=? AND i.{col}=?
@@ -289,9 +299,63 @@ def title():
         releases=list(releases.values()), my_episodes={k: sorted(v) for k, v in my_episodes.items()},
         can_request=bool(request.user["agent_token_hash"]), can_grab=_can_grab(request.user),
         seerr_url=request.user["seerr_url"] or None, arr_url=arr_url,
+        rating=m.get("rating"), votes=m.get("votes") or 0, rt=max((r["rt"] or 0 for r in rows), default=0) or None,
         requests=[{"id": r["id"], "seasons": json.loads(r["seasons"]) if r["seasons"] else None,
                    "info_hash": r["info_hash"], "state": r["state"], "detail": r["detail"], "at": r["updated_at"]} for r in mine_req],
     )
+
+
+def _available(conn):
+    """{meta key: how the catalogue identifies it} for every title someone shares."""
+    me, out = request.user["id"], {}
+    for r in conn.execute("SELECT i.kind, i.tmdb_id, i.tvdb_id, MAX(i.title) AS title, MAX(i.year) AS year, "
+                          "MAX(i.user_id=?) AS mine, MAX(i.rt) AS rt FROM items i JOIN users u ON u.id=i.user_id "
+                          "WHERE u.banned=0 GROUP BY i.kind, i.tmdb_id, i.tvdb_id", (me,)):
+        k = tmdb.meta_key(r["kind"], r["tmdb_id"], r["tvdb_id"])
+        if k:
+            out[k] = dict(r)
+    return out
+
+
+@bp.get("/api/cast")
+@security.login_required
+def cast():
+    args = _title_args()
+    key = tmdb.meta_key(*args) if args else None
+    if not key:
+        return jsonify(error="titre invalide"), 400
+    conn = db.get()
+    rows = conn.execute("SELECT p.id, p.name, p.photo, c.role FROM credits c JOIN people p ON p.id=c.person_id "
+                        "WHERE c.kind=? AND c.ext_id=? ORDER BY c.position", key).fetchall()
+    shared, others = _available(conn), {}
+    ids = [r["id"] for r in rows]
+    for c in conn.execute(f"SELECT person_id, kind, ext_id FROM credits WHERE person_id IN ({','.join('?' * len(ids))})", ids):
+        k = (c["kind"], c["ext_id"])
+        if k != key and k in shared:
+            others[c["person_id"]] = others.get(c["person_id"], 0) + 1
+    return jsonify(cast=[{"id": r["id"], "name": r["name"], "role": r["role"], "others": others.get(r["id"], 0),
+                          "photo": f"/people/{r['id']}.jpg" if r["photo"] else None} for r in rows])
+
+
+@bp.get("/api/person/<int:pid>")
+@security.login_required
+def person(pid):
+    """What members share with this actor, newest first."""
+    conn = db.get()
+    p = conn.execute("SELECT * FROM people WHERE id=?", (pid,)).fetchone()
+    if not p:
+        return jsonify(error="Personne inconnue"), 404
+    shared, titles = _available(conn), []
+    for c in conn.execute("SELECT c.kind, c.ext_id, c.role, m.title, m.year, m.poster, m.rating, m.votes FROM credits c "
+                          "JOIN meta m ON m.kind=c.kind AND m.ext_id=c.ext_id WHERE c.person_id=?", (pid,)):
+        it = shared.get((c["kind"], c["ext_id"]))
+        if it:
+            titles.append({"kind": it["kind"], "tmdb_id": it["tmdb_id"], "tvdb_id": it["tvdb_id"], "mine": bool(it["mine"]),
+                           "title": c["title"] or it["title"], "year": c["year"] or it["year"], "role": c["role"],
+                           "poster": f"/posters/{c['poster']}" if c["poster"] else None,
+                           "rating": c["rating"], "votes": c["votes"] or 0, "rt": it["rt"]})
+    titles.sort(key=lambda x: -(x["year"] or 0))
+    return jsonify(id=pid, name=p["name"], photo=f"/people/{pid}.jpg" if p["photo"] else None, titles=titles)
 
 
 @bp.get("/api/trailer")

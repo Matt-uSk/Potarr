@@ -364,10 +364,14 @@ const savePrefs = ({ page, ...p }) => { lastPage = page; try { localStorage.setI
 const norm = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const addedTs = (it) => (typeof it.added === "number" ? it.added * 1000 : Date.parse(it.added) || 0);
 const byTitle = (a, b) => norm(a.title).localeCompare(norm(b.title), LOCALE());
+const fmtRating = (r) => Number(r).toLocaleString(LOCALE(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+// Trois votes à 10/10 ne valent pas dix mille à 8 : une note peu votée est ramenée vers la moyenne.
+const score = (it) => (it.rating ? (it.votes * it.rating + 100 * 6.3) / (it.votes + 100) : -1);
 const SORTS = {
   added: [N_("Ajoutés récemment"), (a, b) => addedTs(b) - addedTs(a)],
   title: [N_("Titre A → Z"), byTitle],
   title_desc: [N_("Titre Z → A"), (a, b) => byTitle(b, a)],
+  rating: [N_("Mieux notés"), (a, b) => score(b) - score(a) || byTitle(a, b)],
   year: [N_("Année, récents d'abord"), (a, b) => (b.year || 0) - (a.year || 0) || byTitle(a, b)],
   year_asc: [N_("Année, anciens d'abord"), (a, b) => (a.year || 9999) - (b.year || 9999) || byTitle(a, b)],
   holders: [N_("Les plus partagés"), (a, b) => b.holders - a.holders || byTitle(a, b)],
@@ -377,9 +381,10 @@ const SORTS = {
 };
 const QUAL = { "": N_("Toutes qualités"), "2160": "4K", "1080": "1080p", "720": "720p", "sd": N_("Sous 720p") };  // traduits à l'affichage
 const tileKey = (it) => `${it.kind}|${it.tmdb_id || ""}|${it.tvdb_id || ""}|${it.tmdb_id || it.tvdb_id ? "" : it.title}`;
+const tileImg = (it) => `${it.poster ? `<img src="${esc(it.poster)}" alt="" loading="lazy" decoding="async">` : `<span>${esc(it.title)}</span>`}${it.mine ? `<span class="badge">${t("Chez moi")}</span>` : ""}${it.rating ? `<span class="badge note" title="TMDB">★ ${fmtRating(it.rating)}</span>` : ""}`;
 const tileHtml = (it, i) => `
       <button class="tile" data-i="${i}" data-key="${esc(tileKey(it))}">
-        <div class="img">${it.poster ? `<img src="${esc(it.poster)}" alt="" loading="lazy" decoding="async">` : `<span>${esc(it.title)}</span>`}${it.mine ? `<span class="badge">${t("Chez moi")}</span>` : ""}</div>
+        <div class="img">${tileImg(it)}</div>
         <div class="t">${esc(it.title)}${it.year ? ` <span class="muted">(${it.year})</span>` : ""}</div>
         <div class="s">${it.kind === "episode" ? tn(it.files, "{n} épisode", "{n} épisodes") : resLabel(it.best) || t("Film")} · ${tn(it.holders, "{n} pote", "{n} potes")}</div>
       </button>`;
@@ -413,7 +418,7 @@ views.catalog = async () => {
   $("#k").value = st.kind; $("#sort").value = SORTS[st.sort] ? st.sort : "added"; $("#qual").value = st.qual;
   $("#hide").checked = st.hideMine; $("#ready").checked = st.ready; $("#per").value = String(st.per);
   let all = [], list = [], pending = 0, poll, baseCount = "";
-  const pendText = () => (pending ? " · " + t("récupération des affiches en cours ({n} restantes)", { n: pending }) : "");
+  const pendText = () => (pending ? " · " + t("récupération des affiches et des notes en cours ({n} restantes)", { n: pending }) : "");
   // « Ajoutés récemment » : les derniers titres arrivés, en haut de la page d'accueil
   const renderRecent = () => {
     const box = $("#recent");
@@ -489,15 +494,16 @@ views.catalog = async () => {
     const r = await api("/api/catalog").catch(() => null);
     if (!r) return;
     pending = r.posters_pending || 0;
-    const byKey = new Map(r.items.map((it) => [tileKey(it), it]));
-    all.forEach((it) => { const f = byKey.get(tileKey(it)); if (f && f.poster && !it.poster) { it.poster = f.poster; it.title = f.title; it.year = f.year; } });
+    const fresh = new Set(), byKey = new Map(r.items.map((it) => [tileKey(it), it]));
+    all.forEach((it) => { const f = byKey.get(tileKey(it)); if (f && (f.poster !== it.poster || f.rating !== it.rating)) { Object.assign(it, { poster: f.poster, title: f.title, year: f.year, rating: f.rating, votes: f.votes, rt: f.rt }); fresh.add(it); } });
     $("#grid").querySelectorAll(".tile").forEach((el) => {
       const it = list[+el.dataset.i];
-      if (it && it.poster && !el.querySelector("img")) el.querySelector(".img").innerHTML = `<img src="${esc(it.poster)}" alt="" loading="lazy" decoding="async">${it.mine ? `<span class="badge">${t("Chez moi")}</span>` : ""}`;
+      if (fresh.has(it)) el.querySelector(".img").innerHTML = tileImg(it);
     });
     $("#count").textContent = baseCount + pendText();
     renderRecent();
     if (pending) poll = setTimeout(refreshPosters, 6000);
+    else if (st.sort === "rating") render();  // toutes les notes sont là : on classe pour de bon
   };
 
   let timer;
@@ -530,6 +536,22 @@ const relRow = (r, d) => { const kind = d.kind; return `
     <div class="row tight">${r.mine ? `<span class="pill">${t("tu l'as")}</span>` : !r.online ? offPill([r]) : r.ready ? `<span class="pill on">${t("prêt")}${r.seeders ? " · " + t("{n} en seed", { n: r.seeders }) : ""}</span>` : `<span class="pill wait">${t("en préparation")}</span>`}${grabBtn(r, d)}</div></li>`; };
 const reqState = (r) => r.state === "done" ? `<span class="ok">${esc(tm(r.detail) || t("fait"))}</span>` : r.state === "failed" ? `<span class="err">${esc(tm(r.detail) || t("échec"))}</span>` : `<span class="muted">${t("envoyé à ton agent…")}</span>`;
 
+const alertLine = (e) => app.insertAdjacentHTML("afterbegin", `<p class="err">${esc(e.message)}</p>`);
+/* Un acteur : ce que les potes partagent avec lui, le reste sur TMDB. */
+async function person(id, from, fromTitle) {
+  const p = await api(`/api/person/${id}`);
+  app.classList.add("wide");
+  app.innerHTML = `<button class="ghost sm" id="back">← ${esc(fromTitle)}</button>
+    <section class="who"><span class="face">${p.photo ? `<img src="${esc(p.photo)}" alt="">` : esc(p.name.slice(0, 1))}</span>
+      <div><h1>${esc(p.name)}</h1><p class="muted">${tn(p.titles.length, "{n} titre chez les potes", "{n} titres chez les potes")}</p>
+      <a class="linkbtn" href="https://www.themoviedb.org/person/${p.id}" target="_blank" rel="noopener noreferrer">${t("Toute sa filmographie sur TMDB")} ↗</a></div></section>
+    <div class="posters" id="grid">${p.titles.map((x, i) => `<button class="tile" data-i="${i}"><div class="img">${tileImg(x)}</div>
+      <div class="t">${esc(x.title)}${x.year ? ` <span class="muted">(${x.year})</span>` : ""}</div><div class="s">${esc(x.role || "")}</div></button>`).join("")}</div>`;
+  app.style.setProperty("--tile", `${tileSize()}px`);
+  scrollTo(0, 0);
+  $("#back").onclick = () => detail(from);
+  $("#grid").onclick = (e) => { const b = e.target.closest(".tile"); if (b) detail(p.titles[+b.dataset.i]); };
+}
 async function detail(it) {
   const p = new URLSearchParams({ kind: it.kind });
   if (it.tmdb_id) p.set("tmdb_id", it.tmdb_id); else if (it.tvdb_id) p.set("tvdb_id", it.tvdb_id);
@@ -578,7 +600,7 @@ async function detail(it) {
   const ext = (url, label, id = "") => `<a class="linkbtn" ${id} href="${esc(url)}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`;
   const path = `${series ? "tv" : "movie"}/${d.tmdb_id}`;
   const links = [
-    d.tmdb_id ? ext("#", `▶ ${t("Bande-annonce")}`, 'id="trailer" hidden') : "",
+    d.tmdb_id ? `<button class="linkbtn" id="trailer" aria-expanded="false" hidden>▶ ${t("Bande-annonce")}</button>` : "",
     d.tmdb_id ? ext(`https://www.themoviedb.org/${path}`, "TMDB") : d.tvdb_id ? ext(`https://thetvdb.com/dereferrer/series/${d.tvdb_id}`, "TVDB") : "",
     d.tmdb_id && d.seerr_url ? ext(`${d.seerr_url}/${path}`, "Seerr") : "",
   ].join("");
@@ -588,6 +610,7 @@ async function detail(it) {
       <div class="img" style="${d.poster ? `background-image:url('${esc(d.poster)}')` : ""}" role="img" aria-label="${t("Affiche")}"></div>
       <div>
         <h1>${esc(d.title)}${d.year ? ` <span class="muted">(${d.year})</span>` : ""}</h1>
+        ${d.rating || d.rt ? `<p class="notes">${d.rating ? `<span title="${tn(d.votes, "{n} vote", "{n} votes", { n: d.votes.toLocaleString(LOCALE()) })}"><b>★ ${fmtRating(d.rating)}</b> TMDB</span>` : ""}${d.rt ? `<span><b>🍅 ${d.rt} %</b> Rotten Tomatoes</span>` : ""}</p>` : ""}
         <p class="muted">${esc(d.overview || t("Pas de synopsis."))}</p>
         <div class="row tight" style="margin-bottom:1rem">
           ${d.can_request ? mainButton
@@ -597,17 +620,40 @@ async function detail(it) {
         </div>
         ${offline ? `<p class="small muted">${t("Personne en ligne n'a ce titre pour l'instant : {app} prendra une release ailleurs s'il en trouve une.", { app: target })}</p>` : ""}
         <div class="row tight links" style="margin-bottom:1rem">${links}</div>
+        <div id="player" hidden></div>
         <section class="card">
           <h2>${series ? t("Saisons disponibles") : t("Releases disponibles")}</h2>
           ${body}
           ${!d.can_request || allMine ? "" : !d.can_grab ? `<p class="small warn" style="margin-top:.75rem">${t("Mets ton agent à jour (0.6.0 ou plus) pour choisir une release")}</p>`
             : direct ? `<p class="small muted" style="margin-top:.75rem">${series ? t("Le téléchargement chez les potes prend exactement cette version. « Ajouter » laisse {app} choisir selon ton profil, sur tous tes trackers.", { app: target }) : t("Le téléchargement chez les potes prend exactement cette version. « Laisser {app} choisir » suit ton profil, sur tous tes trackers.", { app: target })}</p>` : ""}
         </section>
+        <section id="cast" hidden></section>
       </div>
     </section>`;
+  scrollTo(0, 0);
   $("#back").onclick = () => show("catalog");
   const tr = $("#trailer");
-  if (tr) api(`/api/trailer?${p}`).then((r) => { if (r.youtube) { tr.href = `https://www.youtube.com/watch?v=${encodeURIComponent(r.youtube)}`; tr.hidden = false; } }).catch(() => {});
+  if (tr) api(`/api/trailer?${p}`).then((r) => {
+    if (!r.youtube) return;
+    const id = encodeURIComponent(r.youtube), box = $("#player");
+    tr.hidden = false;
+    // Rien n'est chargé chez YouTube avant le clic ; refermer retire le lecteur, donc coupe le son.
+    tr.onclick = () => {
+      const open = box.hidden;
+      box.hidden = !open; tr.setAttribute("aria-expanded", String(open));
+      box.innerHTML = open ? `<iframe src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0" title="${t("Bande-annonce")}" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+        <p class="small"><a href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener noreferrer">${t("Ouvrir sur YouTube")} ↗</a></p>` : "";
+    };
+  }).catch(() => {});
+  api(`/api/cast?${p}`).then((r) => {
+    const box = $("#cast");
+    if (!box || !r.cast.length) return;
+    box.hidden = false;
+    box.innerHTML = `<h2>${t("Casting")}</h2><div class="strip cast">${r.cast.map((c) => `<button class="person" data-person="${c.id}">
+      <span class="face">${c.photo ? `<img src="${esc(c.photo)}" alt="" loading="lazy" decoding="async">` : esc(c.name.slice(0, 1))}</span>
+      <span class="t">${esc(c.name)}</span><span class="s">${esc(c.role)}</span>${c.others ? `<span class="s more">${tn(c.others, "{n} autre titre ici", "{n} autres titres ici")}</span>` : ""}</button>`).join("")}</div>`;
+    box.onclick = (e) => { const b = e.target.closest("[data-person]"); if (b) person(+b.dataset.person, it, d.title).catch((err) => alertLine(err)); };
+  }).catch(() => {});
   let poll;
   const pending = (r) => ["queued", "taken"].includes(r.state);
   // La demande la plus récente de chaque sorte : le titre en haut, chaque release sur sa ligne.

@@ -115,7 +115,6 @@
   "Retour": "Back",
   "Rien pour l'instant. Le catalogue se remplit quand les agents de tes potes ont envoyé le leur.": "Nothing yet. The catalogue fills up once your friends' agents have sent theirs.",
   "Réactiver": "Reactivate",
-  "récupération des affiches en cours ({n} restantes)": "fetching posters ({n} left)",
   "Réglages": "Settings",
   "Régénérer la clé": "Regenerate key",
   "Régénérer la clé ? Il faudra la recopier dans Radarr et Sonarr.": "Regenerate the key? You'll have to paste it again into Radarr and Sonarr.",
@@ -429,5 +428,17 @@
   "Ce qui a été demandé depuis les fiches du catalogue.": "What was requested from the catalogue pages.",
   "Les agents réveillés pour envoyer un fichier à quelqu'un.": "Agents woken up to send a file to someone.",
   "Gardé {n} jours.": "Kept for {n} days.",
-  "Tu ne vois que tes propres échanges.": "You only see your own exchanges."
+  "Tu ne vois que tes propres échanges.": "You only see your own exchanges.",
+  "récupération des affiches et des notes en cours ({n} restantes)": "fetching posters and ratings ({n} left)",
+  "Mieux notés": "Top rated",
+  "{n} vote": "{n} vote",
+  "{n} votes": "{n} votes",
+  "Ouvrir sur YouTube": "Open on YouTube",
+  "Casting": "Cast",
+  "{n} autre titre ici": "{n} more title here",
+  "{n} autres titres ici": "{n} more titles here",
+  "{n} titre chez les potes": "{n} title from friends",
+  "{n} titres chez les potes": "{n} titles from friends",
+  "Toute sa filmographie sur TMDB": "Full filmography on TMDB",
+  "Personne inconnue": "Unknown person"
 }

@@ -80,7 +80,7 @@ radarr = {
     "api_key": "radarr-key",
     "roots": [f"{D}/media/films", f"{D}/media/films-perso"],
     "movies": [
-        {"id": 1, "title": "Arrival", "year": 2016, "tmdbId": 329865, "imdbId": "tt2543164", "hasFile": True,
+        {"id": 1, "title": "Arrival", "year": 2016, "tmdbId": 329865, "imdbId": "tt2543164", "hasFile": True, "ratings": {"tmdb": {"votes": 9, "value": 7.6}, "rottenTomatoes": {"votes": 0, "value": 94, "type": "user"}},
          "rootFolderPath": f"{D}/media/films",
          "movieFile": {"id": 11, "path": lib_a, "size": os.path.getsize(lib_a), "sceneName": None,
                        "dateAdded": "2026-12-01T10:00:00Z",

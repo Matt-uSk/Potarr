@@ -57,7 +57,7 @@ Each member adds potarr as a Torznab indexer in Radarr and Sonarr. Releases shar
 ## Features
 
 - Guided setup wizards (server and agent); the invite code is only spent once Radarr/Sonarr and qBittorrent have been checked
-- Catalogue with posters, sorting, filters (type, quality, member, “hide what I have”, “ready only”), accent-insensitive search, pagination, “Recently added” strip
+- Catalogue with posters, TMDB ratings, cast, trailers, sorting, filters (type, quality, member, “hide what I have”, “ready only”), accent-insensitive search, pagination, “Recently added” strip
 - Series grouped by season, collapsible; season packs shown under their original name
 - **Download one specific release** from a member, then imported by Radarr / Sonarr
 - **Add to Radarr / Sonarr** from any details page (whole title or one season), optionally **through Seerr** (Overseerr / Jellyseerr)

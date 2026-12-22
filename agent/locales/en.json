@@ -352,5 +352,6 @@
   "Tout": "All",
   "Seulement les échecs": "Failures only",
   "Ce que cet agent a fait. Gardé {n} jours.": "What this agent did. Kept for {n} days.",
-  "Tout l'historique": "Full history"
+  "Tout l'historique": "Full history",
+  "Personne inconnue": "Unknown person"
 }

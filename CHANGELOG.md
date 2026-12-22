@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.8.0
+- Notes : TMDB sur chaque affiche et chaque fiche, Rotten Tomatoes sur les fiches de films (transmise par Radarr, agent 0.8.0), et tri « Mieux notés » qui tient compte du nombre de votes
+- Casting sous les releases : un clic sur un acteur montre ses autres titres disponibles chez les potes, avec un lien vers sa filmographie TMDB
+- Bande-annonce dans la fiche ; YouTube n'est contacté qu'au clic
+- Après la mise à jour, les infos TMDB de tout le catalogue sont redemandées en arrière-plan
+
 ## v0.7.0
 - Serveur : page « Activité » avec les transferts (qui a pris quoi, chez qui, quand, durée, vitesse), les demandes et les seeds. L'admin voit tout, chaque membre seulement ses propres échanges
 - Agent : page « Historique » (seeds, téléchargements, ajouts, retraits, échecs), conservée après un redémarrage

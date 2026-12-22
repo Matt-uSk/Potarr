@@ -153,3 +153,4 @@ série ajoutée, mais Sonarr n'a pas encore chargé ses épisodes : réessaie da
 aucun échange depuis {a} j
 fichiers introuvables pour qBittorrent
 interrompu par un arrêt de l'agent
+Personne inconnue
