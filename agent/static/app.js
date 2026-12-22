@@ -397,6 +397,31 @@ const infoCard = (versions) => {
 };
 
 const SERVICES = { radarr: "Radarr", sonarr: "Sonarr", qbittorrent: "qBittorrent" };
+/* Date et heure locales, avec l'âge en infobulle. */
+const when = (ts) => `<span title="${esc(ago(ts))}">${new Date(ts * 1000).toLocaleString(document.documentElement.lang || undefined, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span>`;
+const pageNav = (d) => d.pages < 2 ? "" : `<div class="row tight" style="margin-top:1rem"><button class="sm" data-page="${d.page - 1}" ${d.page < 2 ? "disabled" : ""}>←</button><span class="small muted">${t("Page {a} sur {b}", { a: d.page, b: d.pages })}</span><button class="sm" data-page="${d.page + 1}" ${d.page >= d.pages ? "disabled" : ""}>→</button></div>`;
+const options = (list, sel) => list.map(([v, l]) => `<option value="${v}" ${v === sel ? "selected" : ""}>${l}</option>`).join("");
+const KIND = { seed: N_("Seed pour un pote"), download: N_("Téléchargement"), add: N_("Ajout"), remove: N_("Retrait") };
+const eventRow = (x) => `<li><div style="flex:1;min-width:14rem"><div class="rel">${esc(tm(x.name))}</div><div class="meta">${t(KIND[x.kind] || x.kind)} · ${when(x.at)}${x.detail ? ` · <span class="${x.state === "failed" ? "err" : ""}">${esc(tm(x.detail))}</span>` : ""}</div></div>
+  <span class="pill ${x.state === "done" ? "on" : x.state === "failed" ? "off" : "wait"}">${x.state === "done" ? t("fait") : x.state === "failed" ? t("échec") : t("en cours")}</span></li>`;
+views.history = async () => {
+  let page = 1, turn = 0;
+  app.innerHTML = `<h1>${t("Historique")}</h1><section class="card"><p class="small muted" id="hist-help"></p>
+    <div class="row tight filters"><select id="hist-kind" aria-label="${t("Type")}">${options([["", t("Tout")], ...Object.entries(KIND).map(([k, l]) => [k, t(l)])], "")}</select>
+    <label class="check"><input type="checkbox" id="hist-failed"> ${t("Seulement les échecs")}</label><button class="sm ghost" id="hist-again">${t("Actualiser")}</button></div>
+    <div id="hist-list"></div></section>`;
+  const load = async () => {
+    const n = ++turn, d = await api(`/api/history?${new URLSearchParams({ page, kind: $("#hist-kind").value, failed: $("#hist-failed").checked ? "1" : "" })}`);
+    if (n !== turn || !$("#hist-list")) return;
+    $("#hist-help").textContent = t("Ce que cet agent a fait. Gardé {n} jours.", { n: d.keep_days });
+    $("#hist-list").innerHTML = d.items.length ? `<ul class="list">${d.items.map(eventRow).join("")}</ul>${pageNav(d)}` : `<p class="muted">${t("Rien pour l'instant.")}</p>`;
+    app.querySelectorAll("[data-page]").forEach((b) => (b.onclick = () => { page = +b.dataset.page; go(); }));
+  };
+  const go = () => load().catch((e) => { if ($("#hist-list")) $("#hist-list").innerHTML = `<p class="err">${esc(e.message)}</p>`; });
+  $("#hist-kind").onchange = $("#hist-failed").onchange = () => { page = 1; go(); };
+  $("#hist-again").onclick = go;
+  await load();
+};
 views.home = async () => {
   const s = await api("/api/status");
   const svc = (k, label) => k in s.services ? `<span class="pill ${s.services[k] ? "on" : "off"}">${label}</span>` : "";
@@ -436,7 +461,7 @@ views.home = async () => {
       <div class="keybox"><span class="mono">${esc(s.torznab.url)}</span><button class="sm" data-copy="${esc(s.torznab.url)}">${t("Copier")}</button></div>
       <div class="keybox"><span class="mono">${esc(s.torznab.api_key)}</span><button class="sm" data-copy="${esc(s.torznab.api_key)}">${t("Copier")}</button></div>
     </section>
-    ${s.jobs.length ? `<section class="card"><h2>${t("Demandes récentes")}</h2><ul class="list">${s.jobs.map((j) => `<li><span class="rel">${esc(tm(j.name))}</span><span class="meta">${esc(tm(j.result))} · ${ago(j.at)}</span></li>`).join("")}</ul></section>` : ""}
+    ${s.recent.length ? `<section class="card"><div class="row between tight"><h2 style="margin:0">${t("Demandes récentes")}</h2><a href="#history" data-goto="history">${t("Tout l'historique")}</a></div><ul class="list">${s.recent.map(eventRow).join("")}</ul></section>` : ""}
     ${s.errors.length ? `<section class="card"><h2>${t("Derniers problèmes")}</h2><ul class="list">${s.errors.map((e) => `<li><span class="small err">${esc(tm(e.msg))}</span><span class="meta">${ago(e.at)}</span></li>`).join("")}</ul></section>` : ""}`;
   bindCopy();
   app.querySelectorAll("[data-goto]").forEach((el) => (el.onclick = (e) => { e.preventDefault(); show(el.dataset.goto); }));

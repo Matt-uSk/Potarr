@@ -127,6 +127,32 @@ CREATE TABLE IF NOT EXISTS requests (
 );
 CREATE INDEX IF NOT EXISTS requests_user ON requests(user_id, state);
 
+-- Historique des échanges, rempli par le tracker (history.py), gardé 90 jours.
+CREATE TABLE IF NOT EXISTS transfers (
+  id INTEGER PRIMARY KEY,
+  info_hash TEXT NOT NULL,
+  name TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  state TEXT NOT NULL,
+  first_left INTEGER NOT NULL,
+  left_bytes INTEGER NOT NULL,
+  speed INTEGER,
+  started_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  finished_at INTEGER
+);
+CREATE UNIQUE INDEX IF NOT EXISTS transfers_active ON transfers(info_hash, user_id) WHERE state='active';
+CREATE INDEX IF NOT EXISTS transfers_hash ON transfers(info_hash, user_id);
+CREATE INDEX IF NOT EXISTS transfers_started ON transfers(started_at);
+CREATE TABLE IF NOT EXISTS transfer_sources (
+  transfer_id INTEGER NOT NULL REFERENCES transfers(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  sent INTEGER NOT NULL DEFAULT 0,
+  shared INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(transfer_id, user_id)
+);
+
 CREATE TABLE IF NOT EXISTS meta (
   kind TEXT NOT NULL,
   ext_id TEXT NOT NULL,

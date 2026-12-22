@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.7.0
+- Serveur : page « Activité » avec les transferts (qui a pris quoi, chez qui, quand, durée, vitesse), les demandes et les seeds. L'admin voit tout, chaque membre seulement ses propres échanges
+- Agent : page « Historique » (seeds, téléchargements, ajouts, retraits, échecs), conservée après un redémarrage
+- L'historique est gardé 90 jours, puis effacé automatiquement
+
 ## v0.6.1
 - Fiche d'un film qu'un pote en ligne peut envoyer : « Télécharger cette release chez les potes » devient le bouton principal, et « Ajouter à Radarr » devient « Laisser Radarr choisir »
 - Explications raccourcies en bas des fiches

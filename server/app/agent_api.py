@@ -8,7 +8,7 @@ import time
 from flask import Blueprint, current_app, jsonify, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import core, db, ratelimit, security, torrentmeta
+from . import core, db, history, ratelimit, security, torrentmeta
 
 PRIORITY_TTL = 7 * 86400
 bp = Blueprint("agent", __name__, url_prefix="/api/agent")
@@ -163,6 +163,7 @@ def heartbeat():
         "UPDATE users SET agent_seen_at=?, agent_status=?, agent_version=?, agent_url=COALESCE(?, agent_url) WHERE id=?",
         (int(time.time()), json.dumps(status), (data.get("version") or "")[:20], url, request.user["id"]),
     )
+    history.purge(db.get())
     return jsonify(ok=True)
 
 

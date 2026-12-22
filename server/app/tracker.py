@@ -12,7 +12,7 @@ from urllib.parse import parse_qs
 
 from flask import Blueprint, Response, current_app, request
 
-from . import bencode, core, db
+from . import bencode, core, db, history
 
 bp = Blueprint("tracker", __name__)
 
@@ -28,16 +28,20 @@ class Swarms:
         # info_hash(hex) -> {peer_id(bytes): {ip, port, left, user_id, seen}}
         self.swarms = {}
 
-    def update(self, ih, peer_id, ip, port, left, user_id, event):
+    def update(self, ih, peer_id, ip, port, left, user_id, event, uploaded=0):
+        """Returns this peer's previous announce, or None."""
         now = time.time()
         with self.lock:
             swarm = self.swarms.setdefault(ih, {})
+            before = swarm.get(peer_id)
             if event == "stopped":
                 swarm.pop(peer_id, None)
             else:
-                swarm[peer_id] = {"ip": ip, "port": port, "left": left, "user_id": user_id, "seen": now}
+                swarm[peer_id] = {"ip": ip, "port": port, "left": left, "user_id": user_id, "seen": now,
+                                  "uploaded": uploaded}
             if not swarm:
                 self.swarms.pop(ih, None)
+        return before if before and before["user_id"] == user_id else None
 
     def peers(self, ih, exclude_peer, want, exclude_banned):
         now = time.time()
@@ -168,7 +172,7 @@ def announce(passkey=None):
     if len(ih_raw) != 20 or len(peer_id) != 20 or not (0 < port < 65536):
         return _fail("info_hash, peer_id ou port invalide")
     ih = ih_raw.hex()
-    torrent = conn.execute("SELECT id FROM torrents WHERE info_hash=?", (ih,)).fetchone()
+    torrent = conn.execute("SELECT id, name, size FROM torrents WHERE info_hash=?", (ih,)).fetchone()
     if not torrent:
         return _fail("Torrent non enregistré sur ce tracker")
 
@@ -179,7 +183,13 @@ def announce(passkey=None):
         numwant = 50
 
     swarms = current_app.swarms
-    swarms.update(ih, peer_id, request.remote_addr, port, left, user["id"], event)
+    uploaded = history.number(args.get("uploaded", [b"0"])[0])
+    before = swarms.update(ih, peer_id, request.remote_addr, port, left, user["id"], event, uploaded)
+    try:
+        history.record(conn, ih, torrent["name"], torrent["size"], user["id"], max(0, left), event, uploaded, before,
+                       swarms.seeding_users(ih))
+    except Exception:  # noqa: BLE001 — l'historique ne doit jamais empêcher un échange
+        current_app.logger.exception("historique")
 
     banned = {r["id"] for r in conn.execute("SELECT id FROM users WHERE banned=1")}
     peers, seeders, leechers = swarms.peers(ih, peer_id, numwant, banned)

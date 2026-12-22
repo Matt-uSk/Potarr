@@ -18,6 +18,7 @@ SETTINGS = os.path.join(DATA_DIR, "settings.json")
 STATE = os.path.join(DATA_DIR, "state.json")
 KEYFILE = os.path.join(DATA_DIR, ".secret")
 PENDING_DIR = os.path.join(DATA_DIR, "pending")
+HISTORY = os.path.join(DATA_DIR, "history.db")
 QINDEX = os.path.join(DATA_DIR, "qindex.json")
 
 DEFAULTS = {

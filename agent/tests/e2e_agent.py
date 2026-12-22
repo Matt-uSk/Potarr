@@ -122,7 +122,7 @@ deadline = time.time() + 240
 while time.time() < deadline and not all(h.status().is_seeding for h in handles.values()):
     time.sleep(3)
     st = {t: f"{h.status().progress * 100:.0f}%/{h.status().num_peers}p" for t, h in handles.items()}
-    jobs = [(j["name"], j["result"]) for j in ag.get(f"{AG}/api/status").json()["jobs"]]
+    jobs = [(j["name"], j["state"], j["detail"]) for j in ag.get(f"{AG}/api/status").json()["recent"]]
     print("   ", st, jobs)
 x = requests.get(f"{SRV}/torznab/api", params={"t": "tvsearch", "tvdbid": 371980, "season": 1, "apikey": KEY}).text
 ok(f"<title>{bench['pack_name']}</title>" in x, "Torznab : la saison est proposée sous le nom du pack d'origine")

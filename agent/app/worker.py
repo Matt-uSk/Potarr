@@ -16,7 +16,8 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit
 
 from . import arr, seerr, torrents
-from .config import PENDING_DIR, QINDEX
+from .config import HISTORY, PENDING_DIR, QINDEX
+from .history import History
 from .qindex import QbitIndex
 from .qbit import Qbit, QbitError
 from .server import Server, ServerError
@@ -58,6 +59,7 @@ class Agent:
         self.pool = ThreadPoolExecutor(max_workers=3)
         self.started = False
         self.qindex = QbitIndex(QINDEX)
+        self.history = History(HISTORY)
         self.priority = set()
         self.status = {
             "services": {}, "service_errors": {}, "services_at": 0, "server": None, "server_error": None,
@@ -65,7 +67,7 @@ class Agent:
             "prepare": {"queue": 0, "current": None, "done": 0, "size": 0, "rate": 0, "exported": 0, "hashed": 0,
                         "packs": 0, "reasons": {}, "priority": 0},
             "index": {"torrents": 0, "built_at": 0, "files": 0, "error": None},
-            "jobs": collections.deque(maxlen=30), "errors": collections.deque(maxlen=20), "seeding": 0,
+            "errors": collections.deque(maxlen=20), "seeding": 0,
         }
 
     # ------------------------------------------------------------ clients
@@ -344,13 +346,12 @@ class Agent:
             time.sleep(20)
 
     def _run_job(self, job):
-        rec = {"at": int(time.time()), "name": job.get("name"), "result": "en cours"}
-        self.status["jobs"].appendleft(rec)
+        event = self.history.add("seed", job.get("name"))
         try:
             state, detail, reason = self.seed(job)
         except Exception as exc:  # noqa: BLE001
             state, detail, reason = "failed", str(exc), None
-        rec["result"] = "en seed" if state == "done" else f"échec : {detail}"
+        self.history.finish(event, state, detail)
         try:
             self.server().job_result(job["id"], state, detail, reason)
         except ServerError as exc:
@@ -366,15 +367,14 @@ class Agent:
         rel = req.get("release")
         if rel:
             label = rel.get("name") or label
-        rec = {"at": int(time.time()), "name": f"{'Téléchargement' if rel else 'Ajout'} : {label}", "result": "en cours"}
-        self.status["jobs"].appendleft(rec)
+        event = self.history.add("download" if rel else "add", label)
         try:
             state, detail = "done", self.grab_release(req) if rel else self.add_title(req)
         except (arr.ArrError, seerr.SeerrError) as exc:
             state, detail = ("done", str(exc)) if "déjà demandé" in str(exc) else ("failed", str(exc))
         except Exception as exc:  # noqa: BLE001
             state, detail = "failed", str(exc)
-        rec["result"] = detail if state == "done" else f"échec : {detail}"
+        self.history.finish(event, state, detail)
         try:
             self.server().request_result(req["id"], state, detail)
         except ServerError as exc:
@@ -544,8 +544,11 @@ class Agent:
             if ih not in mine:
                 continue  # étiqueté potarr mais pas ajouté par cet agent : on n'y touche pas
             last = max(t.get("last_activity") or 0, t.get("added_on") or 0)
-            if t.get("state") in ("missingFiles", "error") or now - last > idle:
+            broken = t.get("state") in ("missingFiles", "error")
+            if broken or now - last > idle:
                 q.delete(ih)  # deleteFiles=false, toujours
+                self.history.add("remove", mine[ih].get("name") or t.get("name"), "done", "fichiers introuvables pour qBittorrent"
+                                 if broken else f"aucun échange depuis {idle // 86400} j")
                 self.state.unmark_seeded(ih)
                 removed += 1
         for ih in list(mine):
@@ -609,7 +612,7 @@ class Agent:
                 self.error(f"heartbeat : {exc}")
             time.sleep(60)
 
-    version = "0.6.1"
+    version = "0.7.0"
 
 
 def _complete(t):

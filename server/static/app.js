@@ -648,6 +648,51 @@ async function detail(it) {
 }
 
 /* Mon compte */
+/* Date et heure locales, avec l'âge en infobulle. */
+const when = (ts) => `<span title="${esc(ago(ts))}">${new Date(ts * 1000).toLocaleString(document.documentElement.lang || undefined, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span>`;
+const pageNav = (d) => d.pages < 2 ? "" : `<div class="row tight" style="margin-top:1rem"><button class="sm" data-page="${d.page - 1}" ${d.page < 2 ? "disabled" : ""}>←</button><span class="small muted">${t("Page {a} sur {b}", { a: d.page, b: d.pages })}</span><button class="sm" data-page="${d.page + 1}" ${d.page >= d.pages ? "disabled" : ""}>→</button></div>`;
+const options = (list, sel) => list.map(([v, l]) => `<option value="${v}" ${v === sel ? "selected" : ""}>${l}</option>`).join("");
+const span = (s) => s < 60 ? t("{n} s", { n: Math.max(1, s) }) : s < 3600 ? t("{n} min", { n: Math.round(s / 60) }) : t("{h} h {m}", { h: Math.floor(s / 3600), m: String(Math.floor((s % 3600) / 60)).padStart(2, "0") });
+const TRANSFER = { done: ["on", N_("terminé")], active: ["wait", N_("en cours")], stopped: ["off", N_("arrêté")], silent: ["off", N_("sans nouvelles")] };
+const ASKED = { done: ["on", N_("fait")], failed: ["off", N_("échec")], queued: ["wait", N_("en attente")], taken: ["wait", N_("en cours")] };
+const statePill = ([cls, label], extra = "") => `<span class="pill ${cls}">${t(label)}${extra}</span>`;
+const activityRow = {
+  transfers: (x) => {
+    const from = x.from.map((s) => `<b>${esc(s.who)}</b>${s.sent && x.from.length > 1 ? ` (${s.shared ? "≈ " : ""}${fmtSize(s.sent)})` : ""}`).join(", ");
+    return [from ? t("{who} l'a pris chez {from}", { who: `<b>${esc(x.who)}</b>`, from }) : t("pris par {who}", { who: `<b>${esc(x.who)}</b>` }), fmtSize(x.size), when(x.started_at),
+      x.finished_at && x.speed ? span(x.finished_at - x.started_at) + ` · ${fmtSize(x.speed)}/s` : ""];
+  },
+  requests: (x) => [x.release ? t("release choisie par {who}", { who: `<b>${esc(x.who)}</b>` }) : t("ajout demandé par {who}", { who: `<b>${esc(x.who)}</b>` }), when(x.at), esc(tm(x.detail) || "")],
+  seeds: (x) => [x.asker ? t("{who} le prépare pour {asker}", { who: `<b>${esc(x.who)}</b>`, asker: `<b>${esc(x.asker)}</b>` }) : `<b>${esc(x.who)}</b>`, when(x.at), esc(tm(x.detail) || "")],
+};
+views.activity = async () => {
+  let tab = "transfers", page = 1, state = "", mine = "", turn = 0;
+  app.innerHTML = `<h1>${t("Activité")}</h1>
+    ${tabBar([["transfers", t("Transferts")], ["requests", t("Demandes")], ["seeds", t("Seeds")]])}
+    <section class="card"><p class="small muted" id="act-help"></p>
+      <div class="row tight filters"><select id="act-state" aria-label="${t("État")}">${options([["", t("Tous les états")], ["active", t("En cours")], ["done", t("Terminés")], ["failed", t("Interrompus ou en échec")]], "")}</select>
+      ${ME.user.is_admin ? `<select id="act-mine" aria-label="${t("Membres")}">${options([["", t("Tout le monde")], ["1", t("Seulement moi")]], "")}</select>` : ""}
+      <button class="sm ghost" id="act-again">${t("Actualiser")}</button></div>
+      <div id="act-list"></div></section>`;
+  const HELP = { transfers: t("Les fichiers échangés entre membres, d'après leurs qBittorrent. Un transfert en cours se met à jour environ toutes les 30 minutes."),
+    requests: t("Ce qui a été demandé depuis les fiches du catalogue."), seeds: t("Les agents réveillés pour envoyer un fichier à quelqu'un.") };
+  const load = async () => {
+    const n = ++turn, d = await api(`/api/activity/${tab}?${new URLSearchParams({ page, state, mine })}`);
+    if (n !== turn || !$("#act-list")) return;  // une réponse plus récente est déjà affichée
+    $("#act-help").textContent = `${HELP[tab]} ${t("Gardé {n} jours.", { n: d.keep_days })}${ME.user.is_admin ? "" : " " + t("Tu ne vois que tes propres échanges.")}`;
+    $("#act-list").innerHTML = d.items.length ? `<ul class="list">${d.items.map((x) => {
+      const title = tab === "requests" ? `${x.name}${x.year ? ` (${x.year})` : ""}${x.seasons ? " · " + x.seasons.map((s) => epLabel(s)).join(", ") : ""}` : x.name;
+      return `<li><div style="flex:1;min-width:14rem"><div class="rel">${esc(title)}</div><div class="meta">${activityRow[tab](x).filter(Boolean).join(" · ")}</div></div>
+        ${tab === "transfers" ? statePill(TRANSFER[x.state], x.state === "done" ? "" : ` · ${Math.floor(x.progress * 100)} %`) : statePill(ASKED[x.state] || ["", x.state])}</li>`;
+    }).join("")}</ul>${pageNav(d)}` : `<p class="muted">${t("Rien pour l'instant.")}</p>`;
+    app.querySelectorAll("[data-page]").forEach((b) => (b.onclick = () => { page = +b.dataset.page; go(); }));
+  };
+  const go = () => load().catch((e) => { if ($("#act-list")) $("#act-list").innerHTML = `<p class="err">${esc(e.message)}</p>`; });
+  $("#act-state").onchange = (e) => { state = e.target.value; page = 1; go(); };
+  if ($("#act-mine")) $("#act-mine").onchange = (e) => { mine = e.target.value; page = 1; go(); };
+  $("#act-again").onclick = go;
+  bindTabs("activity", (id) => { tab = id; page = 1; go(); });
+};
 views.account = async () => {
   const a = await api("/api/account");
   const s = a.agent.status || {};

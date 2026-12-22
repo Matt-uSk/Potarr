@@ -369,8 +369,16 @@ def status():
         torznab={"url": c["server"]["torznab_url"], "api_key": c["server"]["torznab_key"]},
         services=st["services"], service_errors=st["service_errors"], last_sync=st["last_sync"], sync_error=st["sync_error"],
         counts=st["counts"], prepare=st["prepare"], seeding=st["seeding"], index=st["index"],
-        hashing=c["hashing"], agent_url=c.get("agent_url") or "", jobs=list(st["jobs"]), errors=list(st["errors"]),
+        hashing=c["hashing"], agent_url=c.get("agent_url") or "", recent=a.history.page(size=8)["items"], errors=list(st["errors"]),
     )
+
+
+@bp.get("/api/history")
+@login_required
+def history():
+    page = request.args.get("page", "1")
+    return jsonify(current_app.agent.history.page(request.args.get("kind", ""), request.args.get("failed") == "1",
+                                                  int(page) if page.isdecimal() and len(page) < 6 else 1))
 
 
 @bp.post("/api/sync")

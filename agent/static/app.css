@@ -130,3 +130,7 @@ details.conn .check { margin-bottom: .5rem; }
 .upd { background: rgba(242,179,76,.16); color: var(--amber); border: 0; border-radius: 999px; padding: .25rem .7rem; font: inherit; font-size: .78rem; min-height: 28px; cursor: pointer; margin-right: auto; }
 .upd:hover { background: rgba(242,179,76,.28); }
 .upd[hidden] { display: none; }
+
+/* Filtres de l'historique : côte à côte, pas sur toute la largeur */
+.filters select { width: auto; }
+.filters { margin-bottom: .75rem; align-items: center; }

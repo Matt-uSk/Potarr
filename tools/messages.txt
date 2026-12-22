@@ -150,3 +150,6 @@ téléchargement lancé par {a}
 envoyée à qBittorrent, catégorie {a} : {b} l'importera à la fin ({c})
 absente de ses indexeurs
 série ajoutée, mais Sonarr n'a pas encore chargé ses épisodes : réessaie dans un instant
+aucun échange depuis {a} j
+fichiers introuvables pour qBittorrent
+interrompu par un arrêt de l'agent
