@@ -191,10 +191,10 @@ button.linkbtn { font: inherit; font-size: .875rem; cursor: pointer; }
 .strip.cast { grid-auto-columns: 104px; }
 
 /* stats */
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: .75rem; }
-.tile { background: var(--panel-2); border-radius: var(--radius); padding: .8rem .9rem; display: flex; flex-direction: column; min-width: 0; }
-.tile b { font-size: 1.5rem; line-height: 1.2; } .tile small { margin-top: .15rem; } .tile span { font-size: .92rem; }
-@media (max-width: 640px) { .tile { padding: .7rem .6rem; } .tile span { font-size: .85rem; } }
+.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: .75rem; }
+.figure { background: var(--panel-2); border-radius: var(--radius); padding: .8rem .9rem; display: flex; flex-direction: column; min-width: 0; }
+.figure b { font-size: 1.5rem; line-height: 1.2; } .figure small { margin-top: .15rem; } .figure span { font-size: .92rem; }
+@media (max-width: 640px) { .figure { padding: .7rem .6rem; } .figure span { font-size: .85rem; } }
 .rank { list-style: none; margin: .75rem 0 0; padding: 0; }
 .rank li { display: flex; gap: .75rem; padding: .7rem 0; border-top: 1px solid var(--line); }
 .rank li > div { flex: 1; min-width: 0; } .rank .pos { width: 1.8rem; text-align: center; font-size: 1.15rem; }

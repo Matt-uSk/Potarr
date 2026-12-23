@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.12.1
+- Catalogue : les affiches retrouvent leur apparence d'avant la 0.12.0, dont les styles de la page Stats débordaient sur elles
+- Stats : libellés mieux coupés sur téléphone. Rien ne change dans l'agent
+
 ## v0.12.0
 - Page « Stats » à la place d'« Activité » : une vue d'ensemble pour tout le groupe (catalogue commun, activité du moment, volume échangé) et un classement de qui partage le plus, puis Transferts, Demandes et Seeds comme avant. Rien ne change dans l'agent
 

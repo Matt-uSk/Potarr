@@ -663,7 +663,7 @@ class Agent:
                 self.error(f"heartbeat : {exc}")
             time.sleep(60)
 
-    version = "0.12.0"
+    version = "0.12.1"
 
 
 def port_open(ip, port):

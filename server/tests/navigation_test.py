@@ -19,6 +19,8 @@ async def main():
         async def back(): await g.go_back(); await g.wait_for_timeout(700)
         async def fwd(): await g.go_forward(); await g.wait_for_timeout(700)
         await login(BASE, "matt", "motdepasse-matt")
+        look = await g.evaluate("(() => { const c = getComputedStyle(document.querySelector('.posters .tile')); return [c.padding, c.backgroundColor]; })()")
+        ok(look == ["0px", "rgba(0, 0, 0, 0)"], "affiches du catalogue sans cadre : aucun style d'une autre page ne déborde dessus")
         await g.click('#pager-top [data-page="3"]'); await g.wait_for_timeout(300)
         tile = g.locator("#grid .tile").nth(30); await tile.scroll_into_view_if_needed(); await g.wait_for_timeout(200); y0 = await y(); first = await g.locator("#grid .tile .t").first.text_content()
         await tile.click(); await g.wait_for_selector(".detail h1"); await g.wait_for_timeout(300); title, h = await head(), await at()

@@ -753,7 +753,7 @@ const RANKS = { size: [N_("Par taille"), (m) => fmtSize(m.size)], films: [N_("Pa
 async function overview(box, by) {
   const ok = live(), d = await api("/api/stats");
   if (!ok()) return;
-  const tile = (value, label, note = "") => `<div class="tile"><b>${value}</b><span>${label}</span>${note ? `<small class="muted">${note}</small>` : ""}</div>`;
+  const tile = (value, label, note = "") => `<div class="figure"><b>${value}</b><span>${label}</span>${note ? `<small class="muted">${note}</small>` : ""}</div>`;
   const online = d.members.filter((m) => m.online).length, l = d.library;
   const paint = () => {
     const list = [...d.members].sort((a, b) => b[by] - a[by] || a.who.localeCompare(b.who)), top = Math.max(1, ...list.map((m) => m[by]));
@@ -763,9 +763,9 @@ async function overview(box, by) {
       : `<li class="muted">${t("Rien pour l'instant.")}</li>`;
     list.forEach((m, i) => { const bar = $("#rank").children[i].querySelector("i"); if (bar) bar.style.width = `${(100 * m[by]) / top}%`; });  // la CSP refuse style="" dans le HTML
   };
-  box.innerHTML = `<section class="card"><h2>${t("Catalogue commun")}</h2><div class="tiles">
+  box.innerHTML = `<section class="card"><h2>${t("Catalogue commun")}</h2><div class="figures">
       ${tile(num(l.films), t("Films"))}${tile(num(l.series), t("Séries"))}${tile(num(l.episodes), t("Épisodes"))}${tile(fmtSize(l.size), t("Taille"), t("chaque release comptée une fois"))}</div></section>
-    <section class="card"><h2>${t("Activité")}</h2><div class="tiles">
+    <section class="card"><h2>${t("Activité")}</h2><div class="figures">
       ${tile(`${online} / ${d.members.length}`, t("Agents en ligne"))}${tile(num(d.tracker.swarms), t("Torrents actifs"), t("sur {n} enregistrés", { n: num(d.tracker.torrents) }))}${tile(num(d.tracker.downloads), t("Téléchargements en cours"))}
       ${tile(fmtSize(d.exchanged.size), t("Échangés en {n} jours", { n: d.keep_days }), t("téléchargements terminés : {n}", { n: num(d.exchanged.done) }))}</div></section>
     <section class="card"><div class="row between tight"><h2 style="margin:0">${t("Qui partage le plus ?")}</h2><select id="rank-by" class="auto" aria-label="${t("Classement")}">${options(Object.entries(RANKS).map(([k, [label]]) => [k, t(label)]), by)}</select></div><ol class="rank" id="rank"></ol></section>`;
