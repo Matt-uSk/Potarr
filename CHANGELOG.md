@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.12.0
+- Page « Stats » à la place d'« Activité » : une vue d'ensemble pour tout le groupe (catalogue commun, activité du moment, volume échangé) et un classement de qui partage le plus, puis Transferts, Demandes et Seeds comme avant. Rien ne change dans l'agent
+
 ## v0.11.2
 - Administration → Membres : l'activité du tracker est comptée par membre, et non par membre et par torrent. Les clients partis sans prévenir ne sont plus comptés. Rien ne change dans l'agent
 

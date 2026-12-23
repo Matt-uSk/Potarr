@@ -8,7 +8,7 @@ import time
 
 from flask import Blueprint, current_app, jsonify, request
 
-from . import db, security
+from . import core, db, security
 
 bp = Blueprint("history", __name__)
 KEEP_DAYS = 90
@@ -164,3 +164,31 @@ def activity(view):
                         "detail": r["detail"], "at": r["created_at"]})
     return jsonify(items=out, total=total, page=page, pages=max(1, -(-total // PAGE)), keep_days=KEEP_DAYS,
                    everyone=everyone)
+
+
+def _library(conn, uid=None):
+    """What is shared: distinct films, series and episodes; the same release at two members' counts once."""
+    # Suspendus exclus, comme dans le catalogue.
+    src = "items i JOIN users u ON u.id=i.user_id WHERE u.banned=0" + (" AND i.user_id=?" if uid else "")
+    args = (uid,) if uid else ()
+    title = "COALESCE(i.tmdb_id, i.tvdb_id, i.title)"
+    films, series = (conn.execute(f"SELECT COUNT(DISTINCT {title}) FROM {src} AND i.kind=?", (*args, k)).fetchone()[0]
+                     for k in ("movie", "episode"))
+    episodes = conn.execute(f"SELECT COUNT(DISTINCT {title} || '|' || i.season || '|' || e.value) FROM items i "
+                            "JOIN users u ON u.id=i.user_id, json_each(COALESCE(i.episodes, '[]')) e "
+                            f"WHERE u.banned=0 AND i.kind='episode'{' AND i.user_id=?' if uid else ''}", args).fetchone()[0]
+    files, size = conn.execute(f"SELECT COUNT(*), COALESCE(SUM(size), 0) FROM (SELECT MAX(i.size) size FROM {src} GROUP BY i.group_key)",
+                               args).fetchone()
+    return {"films": films, "series": series, "episodes": episodes, "files": files, "size": size}
+
+
+@bp.get("/api/stats")
+@security.login_required
+def stats():
+    """The group's figures, for every member. Never says who took what, nor how much anyone sent."""
+    conn = db.get()
+    members = [{"who": u["username"], "me": u["id"] == request.user["id"], "online": core.agent_online(u), **_library(conn, u["id"])}
+               for u in conn.execute("SELECT * FROM users WHERE banned=0 AND agent_token_hash IS NOT NULL ORDER BY username")]
+    done, moved = conn.execute("SELECT COALESCE(SUM(state='done'), 0), COALESCE(SUM(MAX(0, first_left-left_bytes)), 0) FROM transfers").fetchone()
+    return jsonify(library=_library(conn), members=members, keep_days=KEEP_DAYS, exchanged={"done": done, "size": moved},
+                   tracker=current_app.swarms.stats() | {"torrents": conn.execute("SELECT COUNT(*) FROM torrents").fetchone()[0]})

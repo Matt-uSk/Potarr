@@ -638,9 +638,7 @@ def admin_overview():
         # derrière un proxy mais TRUSTED_PROXIES=0 : tous les pairs auraient l'IP du proxy
         "proxy_untrusted": bool(request.headers.get("X-Forwarded-For")) and not current_app.trusted_hops,
     }
-    torrents = conn.execute("SELECT COUNT(*) c FROM torrents").fetchone()["c"]
-    return jsonify(users=users, invites=invites, settings=settings,
-                   tracker=current_app.swarms.stats() | {"torrents": torrents})
+    return jsonify(users=users, invites=invites, settings=settings)
 
 
 @bp.post("/api/admin/invites")

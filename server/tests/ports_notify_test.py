@@ -128,5 +128,4 @@ for sw in S.swarms.values():
     for v in sw.values():
         if v["user_id"] == 1: v["seen"] -= tracker.PEER_TTL + 1
 ok(S.stats() == {"swarms": 3, "users": 1, "downloads": 0} and "d" not in S.swarms, "parti sans prévenir : plus compté", S.stats())
-ok(set(web.get("/api/admin/overview").get_json()["tracker"]) == {"swarms", "users", "downloads", "torrents"}, "envoyé à l'administration")
 print(f"\n{n} vérifications passées")

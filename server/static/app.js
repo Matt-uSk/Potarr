@@ -747,11 +747,39 @@ const activityRow = {
   requests: (x) => [x.release ? t("release choisie par {who}", { who: `<b>${esc(x.who)}</b>` }) : t("ajout demandé par {who}", { who: `<b>${esc(x.who)}</b>` }), when(x.at), esc(tm(x.detail) || "")],
   seeds: (x) => [x.asker ? t("{who} le prépare pour {asker}", { who: `<b>${esc(x.who)}</b>`, asker: `<b>${esc(x.asker)}</b>` }) : `<b>${esc(x.who)}</b>`, when(x.at), esc(tm(x.detail) || "")],
 };
-views.activity = async () => {
+/* Vue d'ensemble : les chiffres du groupe et le classement. Qui a pris quoi n'y figure jamais. */
+const num = (n) => n.toLocaleString(I18N.lang || "fr");
+const RANKS = { size: [N_("Par taille"), (m) => fmtSize(m.size)], films: [N_("Par films"), (m) => num(m.films)], episodes: [N_("Par épisodes"), (m) => num(m.episodes)] };
+async function overview(box, by) {
+  const ok = live(), d = await api("/api/stats");
+  if (!ok()) return;
+  const tile = (value, label, note = "") => `<div class="tile"><b>${value}</b><span>${label}</span>${note ? `<small class="muted">${note}</small>` : ""}</div>`;
+  const online = d.members.filter((m) => m.online).length, l = d.library;
+  const paint = () => {
+    const list = [...d.members].sort((a, b) => b[by] - a[by] || a.who.localeCompare(b.who)), top = Math.max(1, ...list.map((m) => m[by]));
+    $("#rank").innerHTML = list.length ? list.map((m, i) => `<li class="${m.me ? "me" : ""}"><span class="pos">${m[by] ? ["🥇", "🥈", "🥉"][i] || i + 1 : "–"}</span>
+      <div><div class="row between tight"><b>${esc(m.who)}</b><span>${RANKS[by][1](m)}</span></div><div class="gauge"><i></i></div>
+        <div class="small muted">${t("{films} films · {episodes} épisodes · {size}", { films: num(m.films), episodes: num(m.episodes), size: fmtSize(m.size) })}</div></div></li>`).join("")
+      : `<li class="muted">${t("Rien pour l'instant.")}</li>`;
+    list.forEach((m, i) => { const bar = $("#rank").children[i].querySelector("i"); if (bar) bar.style.width = `${(100 * m[by]) / top}%`; });  // la CSP refuse style="" dans le HTML
+  };
+  box.innerHTML = `<section class="card"><h2>${t("Catalogue commun")}</h2><div class="tiles">
+      ${tile(num(l.films), t("Films"))}${tile(num(l.series), t("Séries"))}${tile(num(l.episodes), t("Épisodes"))}${tile(fmtSize(l.size), t("Taille"), t("chaque release comptée une fois"))}</div></section>
+    <section class="card"><h2>${t("Activité")}</h2><div class="tiles">
+      ${tile(`${online} / ${d.members.length}`, t("Agents en ligne"))}${tile(num(d.tracker.swarms), t("Torrents actifs"), t("sur {n} enregistrés", { n: num(d.tracker.torrents) }))}${tile(num(d.tracker.downloads), t("Téléchargements en cours"))}
+      ${tile(fmtSize(d.exchanged.size), t("Échangés en {n} jours", { n: d.keep_days }), t("téléchargements terminés : {n}", { n: num(d.exchanged.done) }))}</div></section>
+    <section class="card"><div class="row between tight"><h2 style="margin:0">${t("Qui partage le plus ?")}</h2><select id="rank-by" class="auto" aria-label="${t("Classement")}">${options(Object.entries(RANKS).map(([k, [label]]) => [k, t(label)]), by)}</select></div><ol class="rank" id="rank"></ol></section>`;
+  $("#rank-by").onchange = (e) => { by = e.target.value; paint(); };
+  paint();
+}
+/* Ancienne adresse de la page, dans les favoris ou l'historique du navigateur. */
+views.activity = async () => { const path = `stats/${here().split("/")[1] || "transfers"}`; history.replaceState(history.state, "", `#${path}`); render(path); };
+views.stats = async () => {
   let tab = "transfers", page = 1, state = "", mine = "", turn = 0;
-  app.innerHTML = `<h1>${t("Activité")}</h1>
-    ${tabBar([["transfers", t("Transferts")], ["requests", t("Demandes")], ["seeds", t("Seeds")]])}
-    <section class="card"><p class="small muted" id="act-help"></p>
+  app.innerHTML = `<h1>${t("Stats")}</h1>
+    ${tabBar([["overview", t("Vue d'ensemble")], ["transfers", t("Transferts")], ["requests", t("Demandes")], ["seeds", t("Seeds")]])}
+    <div data-tab="overview" id="overview"><p class="muted">${t("Chargement…")}</p></div>
+    <section class="card" id="act"><p class="small muted" id="act-help"></p>
       <div class="row tight filters"><select id="act-state" aria-label="${t("État")}">${options([["", t("Tous les états")], ["active", t("En cours")], ["done", t("Terminés")], ["failed", t("Interrompus ou en échec")]], "")}</select>
       ${ME.user.is_admin ? `<select id="act-mine" aria-label="${t("Membres")}">${options([["", t("Tout le monde")], ["1", t("Seulement moi")]], "")}</select>` : ""}
       <button class="sm ghost" id="act-again">${t("Actualiser")}</button></div>
@@ -773,7 +801,11 @@ views.activity = async () => {
   $("#act-state").onchange = (e) => { state = e.target.value; page = 1; go(); };
   if ($("#act-mine")) $("#act-mine").onchange = (e) => { mine = e.target.value; page = 1; go(); };
   $("#act-again").onclick = go;
-  bindTabs("activity", (id) => { tab = id; page = 1; go(); });
+  bindTabs("stats", (id) => {
+    $("#act").hidden = id === "overview";
+    if (id === "overview") return overview($("#overview"), "size").catch((e) => { if ($("#overview")) $("#overview").innerHTML = `<p class="err">${esc(e.message)}</p>`; });
+    tab = id; page = 1; go();
+  });
 };
 /* Port de qBittorrent vu d'Internet : même texte sur le serveur et sur l'agent. */
 const PORT_WHY = {
@@ -957,7 +989,7 @@ views.admin = async () => {
       <h2>${t("Membres")}</h2>
       <div class="scroll"><table><thead><tr><th>${t("Membre")}</th><th>Agent</th><th>${t("Fichiers")}</th><th></th></tr></thead>
         <tbody id="users">${d.users.map(userRow).join("")}</tbody></table></div>
-      <p class="small muted" style="margin-top:.75rem">${t("Tracker : {n} torrents enregistrés.", { n: d.tracker.torrents })} ${t("Torrents actifs en ce moment : {swarms} · membres connectés : {users} · téléchargements en cours : {downloads}", d.tracker)}<br>${t("Suspendre coupe immédiatement l'indexer et le tracker pour ce membre ; ce qu'il a déjà téléchargé reste chez lui.")}</p>
+      <p class="small muted" style="margin-top:.75rem">${t("Suspendre coupe immédiatement l'indexer et le tracker pour ce membre ; ce qu'il a déjà téléchargé reste chez lui.")}</p>
     </section>
     <section class="card" data-tab="settings">
       <h2>${t("Réglages")}</h2>

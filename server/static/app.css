@@ -189,3 +189,14 @@ button.linkbtn { font: inherit; font-size: .875rem; cursor: pointer; }
 .who .face { flex: 0 0 110px; }
 .who h1 { margin: 0 0 .25rem; }
 .strip.cast { grid-auto-columns: 104px; }
+
+/* stats */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: .75rem; }
+.tile { background: var(--panel-2); border-radius: var(--radius); padding: .8rem .9rem; display: flex; flex-direction: column; min-width: 0; }
+.tile b { font-size: 1.5rem; line-height: 1.2; } .tile small { margin-top: .15rem; } .tile span { font-size: .92rem; overflow-wrap: anywhere; }
+.rank { list-style: none; margin: .75rem 0 0; padding: 0; }
+.rank li { display: flex; gap: .75rem; padding: .7rem 0; border-top: 1px solid var(--line); }
+.rank li > div { flex: 1; min-width: 0; } .rank .pos { width: 1.8rem; text-align: center; font-size: 1.15rem; }
+.rank li.me b { color: var(--teal); }
+.gauge { height: 6px; border-radius: 3px; background: var(--panel-2); margin: .35rem 0; overflow: hidden; } .gauge i { display: block; height: 100%; border-radius: 3px; background: var(--teal); }
+select.auto { width: auto; }
