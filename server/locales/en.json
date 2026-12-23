@@ -152,7 +152,6 @@
   "Tout": "All",
   "Tout voir": "See all",
   "Toutes qualités": "All qualities",
-  "Tracker : {torrents} torrents, {swarms} essaims actifs, {peers} pairs.": "Tracker: {torrents} torrents, {swarms} active swarms, {peers} peers.",
   "Trier": "Sort",
   "tu l'as": "you have it",
   "Type": "Type",
@@ -514,5 +513,7 @@
   "Colle l'adresse du webhook": "Paste the webhook address",
   "Tu es sur le même réseau que le serveur : c'est l'agent d'un pote qui doit faire le test. Aucun n'est en ligne en version 0.11.0 ou plus pour l'instant.": "You're on the same network as the server: a friend's agent has to run the test. None is online with version 0.11.0 or later right now.",
   "Autre (JSON)": "Other (JSON)",
-  "Toute adresse qui accepte un POST en JSON. Elle reçoit event, title, message, user et server.": "Any address that accepts a JSON POST. It receives event, title, message, user and server."
+  "Toute adresse qui accepte un POST en JSON. Elle reçoit event, title, message, user et server.": "Any address that accepts a JSON POST. It receives event, title, message, user and server.",
+  "Tracker : {n} torrents enregistrés.": "Tracker: {n} registered torrents.",
+  "Torrents actifs en ce moment : {swarms} · membres connectés : {users} · téléchargements en cours : {downloads}": "Active torrents right now: {swarms} · members connected: {users} · downloads in progress: {downloads}"
 }

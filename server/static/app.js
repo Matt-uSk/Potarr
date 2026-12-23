@@ -957,7 +957,7 @@ views.admin = async () => {
       <h2>${t("Membres")}</h2>
       <div class="scroll"><table><thead><tr><th>${t("Membre")}</th><th>Agent</th><th>${t("Fichiers")}</th><th></th></tr></thead>
         <tbody id="users">${d.users.map(userRow).join("")}</tbody></table></div>
-      <p class="small muted" style="margin-top:.75rem">${t("Tracker : {torrents} torrents, {swarms} essaims actifs, {peers} pairs.", { torrents: d.tracker.torrents, swarms: d.tracker.swarms, peers: d.tracker.peers })} ${t("Suspendre coupe immédiatement l'indexer et le tracker pour ce membre ; ce qu'il a déjà téléchargé reste chez lui.")}</p>
+      <p class="small muted" style="margin-top:.75rem">${t("Tracker : {n} torrents enregistrés.", { n: d.tracker.torrents })} ${t("Torrents actifs en ce moment : {swarms} · membres connectés : {users} · téléchargements en cours : {downloads}", d.tracker)}<br>${t("Suspendre coupe immédiatement l'indexer et le tracker pour ce membre ; ce qu'il a déjà téléchargé reste chez lui.")}</p>
     </section>
     <section class="card" data-tab="settings">
       <h2>${t("Réglages")}</h2>

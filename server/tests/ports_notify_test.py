@@ -117,4 +117,16 @@ notify.send = boom; N.deliver(j, (0, 0)); ok(bobw.get("/api/account").get_json()
 ok(bobw.post("/api/account/notify", json={"off": True}).get_json()["ok"] and not bobw.get("/api/account").get_json()["notify"]["on"], "désactivation")
 ok([bobw.post("/api/account/notify", json={"url": "https://a.test/x"}).status_code for _ in range(12)][-1] == 429, "essais limités")
 ok(notify.guess("https://discord.com/api/webhooks/1/x") == "discord" and notify.guess("https://ntfy.sh/t") == "ntfy", "service reconnu")
+from app import tracker
+S = tracker.Swarms()
+for t in "abc":
+    for u in (1, 2): S.update(t, f"{t}{u}", "1.1.1.1", 1, 0, u, "started")
+ok(S.stats() == {"swarms": 3, "users": 2, "downloads": 0}, "3 torrents chez les 2 mêmes membres : 2 membres, pas 6", S.stats())
+S.update("a", "a1-relance", "1.1.1.1", 1, 0, 1, "started"); S.update("d", "d1", "1.1.1.1", 1, 5, 1, "started"); S.update("d", "d1bis", "1.1.1.1", 1, 5, 1, "started")
+ok(S.stats() == {"swarms": 4, "users": 2, "downloads": 1}, "client relancé : compté une fois", S.stats())
+for sw in S.swarms.values():
+    for v in sw.values():
+        if v["user_id"] == 1: v["seen"] -= tracker.PEER_TTL + 1
+ok(S.stats() == {"swarms": 3, "users": 1, "downloads": 0} and "d" not in S.swarms, "parti sans prévenir : plus compté", S.stats())
+ok(set(web.get("/api/admin/overview").get_json()["tracker"]) == {"swarms", "users", "downloads", "torrents"}, "envoyé à l'administration")
 print(f"\n{n} vérifications passées")

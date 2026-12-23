@@ -79,9 +79,19 @@ class Swarms:
                     self.swarms.pop(ih, None)
 
     def stats(self):
+        """Vue d'ensemble. Un client coupé net ne prévient pas : on écarte ici ceux qui n'annoncent plus."""
+        now = time.time()
         with self.lock:
-            peers = sum(len(s) for s in self.swarms.values())
-            return {"swarms": len(self.swarms), "peers": peers}
+            for ih in list(self.swarms):
+                swarm = self.swarms[ih]
+                for pid in [p for p, v in swarm.items() if now - v["seen"] > PEER_TTL]:
+                    del swarm[pid]
+                if not swarm:
+                    del self.swarms[ih]
+            live = [(ih, v) for ih, swarm in self.swarms.items() for v in swarm.values()]
+        # Par membre, pas par connexion : un client relancé change d'identifiant et compterait deux fois.
+        return {"swarms": len({ih for ih, _ in live}), "users": len({v["user_id"] for _, v in live}),
+                "downloads": len({(ih, v["user_id"]) for ih, v in live if v["left"] > 0})}
 
 
 def _is_lan(ip):

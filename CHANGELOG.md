@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.11.2
+- Administration → Membres : l'activité du tracker est comptée par membre, et non par membre et par torrent. Les clients partis sans prévenir ne sont plus comptés. Rien ne change dans l'agent
+
 ## v0.11.1
 - Notifications : aide simplifiée pour l'option JSON. Rien ne change dans l'agent
 
