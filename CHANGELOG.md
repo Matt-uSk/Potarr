@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.13.0
+- Fiche d'un titre : filtrer les releases (en commun, pas chez moi, épisodes qui me manquent, mieux que ma version, seulement chez moi) et par membre. Rien ne change dans l'agent
+
 ## v0.12.1
 - Catalogue : les affiches retrouvent leur apparence d'avant la 0.12.0, dont les styles de la page Stats débordaient sur elles
 - Stats : libellés mieux coupés sur téléphone. Rien ne change dans l'agent

@@ -531,5 +531,11 @@
   "téléchargements terminés : {n}": "finished downloads: {n}",
   "Qui partage le plus ?": "Who shares the most?",
   "Classement": "Ranking",
-  "Activité": "Activity"
+  "Activité": "Activity",
+  "En commun": "In common",
+  "Pas chez moi": "Not mine",
+  "Épisodes qui me manquent": "Episodes I'm missing",
+  "Seulement chez moi": "Only mine",
+  "Tous les membres": "All members",
+  "Rien ne correspond à ces filtres.": "Nothing matches these filters."
 }

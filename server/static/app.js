@@ -549,8 +549,42 @@ views.catalog = async () => {
 
 const offPill = (rels) => { const seen = Math.max(...rels.map((r) => r.seen_at || 0)); return `<span class="pill off">${t("hors ligne")}${seen ? " · " + t("vu {when}", { when: ago(seen) }) : ""}</span>`; };
 const grabBtn = (r, d) => !d.can_grab || r.mine ? "" : `<button class="sm ${d.kind === "movie" && r.online && r.ready ? "primary" : ""}" data-grab="${esc(r.info_hash || "")}" ${r.online && r.ready ? "" : "disabled"}>${t("Télécharger cette release chez les potes")}</button>`;
+/* Filtres d'une fiche : ce que j'ai en commun avec les potes, ce que je n'ai pas… et chez qui. */
+const REL_VIEWS = [
+  ["all", N_("Tout"), () => true],
+  ["common", N_("En commun"), (r, c) => c.who(r).size > 1 && (c.mine(r) || !c.any)],
+  ["absent", N_("Pas chez moi"), (r, c) => !c.mine(r) && c.any],
+  ["missing", N_("Épisodes qui me manquent"), (r, c) => c.any && r.episodes.some((e) => !c.have(r.season).has(e))],
+  ["better", N_("Mieux que ma version"), (r) => r.better && !r.mine],
+  ["only", N_("Seulement chez moi"), (r, c) => c.mine(r) && c.who(r).size === 1],
+];
+function bindRelFilter(d, have) {
+  // En préparation chez l'un, prête chez l'autre : deux lignes, mais c'est la même release (nom et taille).
+  const key = (r) => `${r.release_name.toLowerCase()}|${r.size}`, same = new Map();
+  d.releases.forEach((r) => { const s = same.get(key(r)) || { who: new Set(), mine: false }; r.holders.forEach((h) => s.who.add(h)); s.mine = s.mine || r.mine; same.set(key(r), s); });
+  const box = $("#rel-filter"), c = { any: d.releases.some((r) => r.mine), have, who: (r) => same.get(key(r)).who, mine: (r) => same.get(key(r)).mine };
+  const names = [...new Set(d.releases.flatMap((r) => r.holders))].sort((a, b) => a.localeCompare(b));
+  if (d.releases.length < 2 || names.length < 2) return;  // rien à trier
+  let view = "all", who = "";
+  const at = (r) => !who || r.holders.includes(who);
+  const paint = () => {
+    const views = REL_VIEWS.map(([id, label, test]) => [id, label, d.releases.filter((r) => at(r) && test(r, c)).length]).filter(([id, , n]) => n || id === "all" || id === view);
+    box.innerHTML = `${views.map(([id, label, n]) => `<button class="chip" data-view-rel="${id}" aria-pressed="${id === view}">${t(label)} <span>${n}</span></button>`).join("")}
+      <select id="rel-who" aria-label="${t("Membre")}"><option value="">${t("Tous les membres")}</option>${names.map((x) => `<option value="${esc(x)}" ${x === who ? "selected" : ""}>${t("chez {who}", { who: esc(x) })}</option>`).join("")}</select>`;
+    const test = REL_VIEWS.find(([id]) => id === view)[2], on = view !== "all" || !!who;
+    let shown = 0;
+    // On masque les lignes sans les redessiner : une demande en cours garde son état.
+    app.querySelectorAll("[data-rel]").forEach((li) => { const r = d.releases[+li.dataset.rel]; li.hidden = !(at(r) && test(r, c)); shown += !li.hidden; });
+    app.querySelectorAll("details.season").forEach((s) => { s.hidden = !s.querySelector("[data-rel]:not([hidden])"); if (on && !s.hidden) s.open = true; });
+    $("#rel-none").hidden = shown > 0;
+  };
+  box.hidden = false;
+  box.onclick = (e) => { const b = e.target.closest("[data-view-rel]"); if (b) { view = b.dataset.viewRel; paint(); box.querySelector(`[data-view-rel="${view}"]`).focus(); } };
+  box.onchange = (e) => { who = e.target.value; paint(); $("#rel-who").focus(); };
+  paint();
+}
 const relRow = (r, d) => { const kind = d.kind; return `
-  <li><div style="flex:1;min-width:14rem">
+  <li data-rel="${d.releases.indexOf(r)}"><div style="flex:1;min-width:14rem">
       <div class="rel">${kind === "episode" ? `<b>${r.pack ? `Pack S${String(r.season).padStart(2, "0")}` : epLabel(r.season, r.episodes)}</b> · ` : ""}${esc(r.release_name)}</div>
       <div class="meta">${esc(r.quality || "")} · ${fmtSize(r.size)} · ${esc(r.languages.join(", ") || t("langue ?"))} · ${t("chez {who}", { who: esc(r.holders.join(", ")) })}</div>
       <div class="small" data-grab-msg="${esc(r.info_hash || "")}"></div>
@@ -659,7 +693,9 @@ views.title = async () => {
         <div id="player" hidden></div>
         <section class="card">
           <h2>${series ? t("Saisons disponibles") : t("Releases disponibles")}</h2>
+          <div class="chips" id="rel-filter" hidden></div>
           ${body}
+          <p class="small muted" id="rel-none" hidden>${t("Rien ne correspond à ces filtres.")}</p>
           ${!d.can_request || allMine ? "" : !d.can_grab ? `<p class="small warn" style="margin-top:.75rem">${t("Mets ton agent à jour (0.6.0 ou plus) pour choisir une release")}</p>`
             : direct ? `<p class="small muted" style="margin-top:.75rem">${series ? t("Le téléchargement chez les potes prend exactement cette version. « Ajouter » laisse {app} choisir selon ton profil, sur tous tes trackers.", { app: target }) : t("Le téléchargement chez les potes prend exactement cette version. « Laisser {app} choisir » suit ton profil, sur tous tes trackers.", { app: target })}</p>` : ""}
         </section>
@@ -667,6 +703,7 @@ views.title = async () => {
       </div>
     </section>`;
   bindBack("catalog");
+  bindRelFilter(d, (n) => mineIn(n ?? -1));
   const tr = $("#trailer");
   if (tr) api(`/api/trailer?${p}`).then((r) => {
     if (!r.youtube || !ok()) return;
